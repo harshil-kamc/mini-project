@@ -7,8 +7,8 @@ const MAP_KEY = 'mvsr_custom_map_v2';
 // (real-life west at the bottom, north on the left). Maps saved north-up (no version, or version 3) are turned
 // automatically when loaded, keeping every building's wall direction, roof and entrance pointing the same real way.
 // Version 5 adds the second parking lot, version 6 adds editable assets, version 7 adds gate access,
-// versions 8-9 improve vehicle clearance, and version 10 removes the gate-side footpath.
-const LAYOUT_VERSION = 10;
+// versions 8-10 improve vehicle clearance, and version 11 preserves the divider between gate roads.
+const LAYOUT_VERSION = 11;
 // Items placed in the editor (null = use automatic placement for the original decorations).
 const MAP_EXTRAS = { lamps: null, trees: null, benches: null, bins: null, rocks: null, mapImages: null, backGate: null };
 const snapshotMap = () => JSON.parse(JSON.stringify({
@@ -22,13 +22,7 @@ const STORY_IDS = ['hostel', 'hostel2', 'canteen', 'audi', 'blockA', 'blockB', '
 
 // Turn a north-up map a quarter turn anticlockwise (the gate view).
 function rotateMap(src) {
-  const m = JSON.parse(JSON.stringify(src));
-  // dynamic bounds from content
-  let maxX = (m.world&&m.world.w)||1800, maxY=(m.world&&m.world.h)||3700;
-  for (const arr of ['buildings','roads','paths','medians']) for (const o of (m[arr]||[])) { maxX=Math.max(maxX,(o.x||0)+(o.w||0)+120); maxY=Math.max(maxY,(o.y||0)+(o.h||0)+140); }
-  for (const k of ['gate','backGate','fountain','notice']) { const o=m[k]; if(o){ maxX=Math.max(maxX,(o.x||0)+260); maxY=Math.max(maxY,(o.y||0)+260); } }
-  m.world = m.world || {}; m.world.w = Math.max(m.world.w||0, Math.ceil(maxX/20)*20); m.world.h = Math.max(m.world.h||0, Math.ceil(maxY/20)*20);
-  const W = m.world.w, H = m.world.h;
+  const m = JSON.parse(JSON.stringify(src)), W = m.world.w, H = m.world.h;
   const R = (r) => ({ ...r, x: r.y, y: W - r.x - r.w, w: r.h, h: r.w });
   const P = (p) => ({ ...p, x: p.y, y: W - p.x });
   const SIDE = { N: 'W', W: 'S', S: 'E', E: 'N' };
@@ -66,7 +60,19 @@ function addLibraryParking(m) {
   m.layoutVersion = LAYOUT_VERSION;
   return m;
 }
-function removeGateFootpath(m) { return m; } // front entrance footpath removed; keep map normal
+function removeGateFootpath(m) {
+  const gate = m.gate;
+  if (!gate || gate.free !== true || gate.side !== 'S' || !Array.isArray(m.paths)) return m;
+  const highway = (m.roads || []).filter(r => r.w >= r.h && gate.x >= r.x && gate.x <= r.x + r.w)
+    .sort((a, b) => Math.abs(a.y - gate.y) - Math.abs(b.y - gate.y))[0];
+  if (!highway) return m;
+  m.paths = m.paths.filter(p => {
+    const crossesGate = p.x <= gate.x && p.x + p.w >= gate.x;
+    const nearRoadside = Math.abs((p.y + p.h / 2) - (highway.y - 11)) < 35;
+    return !(crossesGate && p.w > p.h * 10 && nearRoadside);
+  });
+  return m;
+}
 function addGateRoadAccess(m) {
   const gate = m.gate;
   if (!gate || gate.free !== true || gate.side !== 'S' || !Array.isArray(m.roads)) { m.layoutVersion = LAYOUT_VERSION; return m; }
@@ -74,54 +80,49 @@ function addGateRoadAccess(m) {
     .sort((a, b) => Math.abs(a.y - gate.y) - Math.abs(b.y - gate.y))[0];
   if (!highway || Math.abs(highway.y - gate.y) > 80 || highway.y < 110) { m.layoutVersion = LAYOUT_VERSION; return m; }
 
-  // The turning arc needs pavement beyond the connector itself, including where
-  // the car's rear swings out as it joins the campus road.
-  const vertical = m.roads.filter(r => r.h > r.w && r.h >= 500)
-    .sort((a, b) => Math.abs((a.x + a.w / 2) - gate.x) - Math.abs((b.x + b.w / 2) - gate.x))[0];
-  let access = { x: Math.round(gate.x - 180), y: highway.y - 270, w: 440, h: 270 };
-  if (vertical) {
-    access.x = Math.min(access.x, Math.round(vertical.x + vertical.w / 2 - 220));
-    access.w = Math.max(access.w, 440);
+  const laneRoads = m.roads.filter(r => r.h > r.w && r.h >= 500 &&
+    gate.y >= r.y && gate.y <= r.y + r.h + 40 &&
+    Math.abs(r.x + r.w / 2 - gate.x) >= (gate.width || 400) * 0.15 &&
+    Math.abs(r.x + r.w / 2 - gate.x) <= (gate.width || 400) * 0.48);
+  const left = laneRoads.filter(r => r.x + r.w / 2 < gate.x)
+    .sort((a, b) => Math.abs(a.x + a.w / 2 - gate.x) - Math.abs(b.x + b.w / 2 - gate.x))[0];
+  const right = laneRoads.filter(r => r.x + r.w / 2 > gate.x)
+    .sort((a, b) => Math.abs(a.x + a.w / 2 - gate.x) - Math.abs(b.x + b.w / 2 - gate.x))[0];
+  if (left && right) {
+    const gapLeft = left.x + left.w, gapRight = right.x;
+    const oldAprons = m.roads.filter(r => r !== highway && r !== left && r !== right &&
+      r.w >= 300 && r.w <= 500 && r.h >= 150 && r.h <= 320 &&
+      r.x <= gapLeft && r.x + r.w >= gapRight &&
+      r.y < highway.y && r.y + r.h >= highway.y - 30);
+    for (const apron of oldAprons) m.roads.splice(m.roads.indexOf(apron), 1);
+    for (const road of [left, right]) road.h = Math.max(road.h, Math.min(m.world.h, gate.y + 30) - road.y);
 
-    // Close the small geometry gap where the approach road meets the cross
-    // street, and leave enough edge margin for a vehicle turning through it.
-    const crossing = m.roads.filter(r => r !== vertical && r.w >= r.h &&
-      r.x <= vertical.x + vertical.w / 2 && r.x + r.w >= vertical.x + vertical.w / 2 &&
-      r.y + r.h <= vertical.y && vertical.y - (r.y + r.h) <= 30)
-      .sort((a, b) => vertical.y - (a.y + a.h) - (vertical.y - (b.y + b.h)))[0];
-    if (crossing) {
-      const bottom = vertical.y + vertical.h, top = Math.max(0, crossing.y + crossing.h - 10);
-      vertical.x -= 10; vertical.w += 10;
-      vertical.y = top; vertical.h = bottom - top;
-      crossing.y -= 10; crossing.h += 10;
+    const centerX = (gapLeft + gapRight) / 2;
+    const nearbyMedians = (m.medians || []).filter(r => r.x <= centerX && r.x + r.w >= centerX &&
+      r.y < gate.y && r.y + r.h > gate.y - 800);
+    const startY = nearbyMedians.length ? Math.min(...nearbyMedians.map(r => r.y)) : Math.max(0, highway.y - 500);
+    const dividerY = Math.min(gate.y - Math.max(48, (gate.width || 400) * 0.12), highway.y - 1);
+    const divider = { x: gapLeft + 4, y: startY, w: gapRight - gapLeft - 8, h: dividerY - startY, radius: 0 };
+    if (divider.w > 40 && divider.h > 0) {
+      m.medians = (m.medians || []).flatMap(median => {
+        const ix0 = Math.max(median.x, divider.x), ix1 = Math.min(median.x + median.w, divider.x + divider.w);
+        const iy0 = Math.max(median.y, divider.y), iy1 = Math.min(median.y + median.h, divider.y + divider.h);
+        if (ix1 <= ix0 || iy1 <= iy0) return [median];
+        const pieces = [];
+        const add = piece => { if (piece.w > 0 && piece.h > 0) pieces.push({ ...piece, radius: 0 }); };
+        if (median.y < iy0) add({ ...median, h: iy0 - median.y });
+        if (median.x < ix0) add({ ...median, y: iy0, w: ix0 - median.x, h: iy1 - iy0 });
+        if (median.x + median.w > ix1) add({ ...median, x: ix1, y: iy0, w: median.x + median.w - ix1, h: iy1 - iy0 });
+        if (median.y + median.h > iy1) add({ ...median, y: iy1, h: median.y + median.h - iy1 });
+        return pieces;
+      });
+      m.medians.push(divider);
     }
+  } else {
+    const oldApron = m.roads.find(r => r !== highway && r.w >= 300 && r.w <= 500 && r.h >= 150 && r.h <= 320 &&
+      r.x <= gate.x && r.x + r.w >= gate.x && r.y < highway.y && r.y + r.h >= highway.y - 30);
+    if (oldApron) m.roads.splice(m.roads.indexOf(oldApron), 1);
   }
-  const lot = m.areas && m.areas.parking;
-  if (lot) {
-    const right = lot.x + lot.w, bottom = lot.y + lot.h;
-    lot.x = Math.max(0, lot.x - 30); lot.y = Math.max(0, lot.y - 30);
-    lot.w = Math.min(m.world.w - lot.x, right - lot.x + 50);
-    lot.h = Math.min(m.world.h - lot.y, bottom - lot.y);
-  }
-  const oldAccess = m.roads.filter(r => r.w <= 500 && r.h <= 220 &&
-    r.x <= access.x + access.w && r.x + r.w >= access.x &&
-    r.y <= access.y + access.h && r.y + r.h >= access.y);
-  const merged = oldAccess.filter(r => r !== highway);
-  for (const r of merged) m.roads.splice(m.roads.indexOf(r), 1);
-  m.roads.push(access);
-
-  m.medians = (m.medians || []).flatMap(median => {
-    const ix0 = Math.max(median.x, access.x), ix1 = Math.min(median.x + median.w, access.x + access.w);
-    const iy0 = Math.max(median.y, access.y), iy1 = Math.min(median.y + median.h, access.y + access.h);
-    if (ix1 <= ix0 || iy1 <= iy0) return [median];
-    const pieces = [];
-    const add = (piece) => { if (piece.w > 0 && piece.h > 0) pieces.push({ ...piece, radius: 0 }); };
-    if (median.y < iy0) add({ ...median, h: iy0 - median.y });
-    if (median.x < ix0) add({ ...median, y: iy0, w: ix0 - median.x, h: iy1 - iy0 });
-    if (median.x + median.w > ix1) add({ ...median, x: ix1, y: iy0, w: median.x + median.w - ix1, h: iy1 - iy0 });
-    if (median.y + median.h > iy1) add({ ...median, y: iy1, h: median.y + median.h - iy1 });
-    return pieces;
-  });
 
   removeGateFootpath(m);
   m.layoutVersion = LAYOUT_VERSION;
@@ -130,9 +131,8 @@ function addGateRoadAccess(m) {
 const upgradeMap = (m) => {
   if (!m || !Array.isArray(m.buildings) || !m.world) return m;
   if (m.layoutVersion >= LAYOUT_VERSION) return m;
-  if (m.layoutVersion === 9) { removeGateFootpath(m); m.layoutVersion = LAYOUT_VERSION; return m; }
   if ([2, 4, 5].includes(m.layoutVersion)) return addGateRoadAccess(addLibraryParking(m)); // already in the gate view
-  if ([6, 7, 8].includes(m.layoutVersion)) return addGateRoadAccess(m);
+  if ([6, 7, 8, 9, 10].includes(m.layoutVersion)) return addGateRoadAccess(m);
   return addGateRoadAccess(addLibraryParking(rotateMap(m))); // north-up (no version / version 3)
 };
 
@@ -149,10 +149,6 @@ function applyMap(m) {
   if (!m) return;
   try {
     if (m.world && m.world.w > 0 && m.world.h > 0) { WORLD_W = Math.round(m.world.w); WORLD_H = Math.round(m.world.h); }
-    const maxX = Math.max(WORLD_W, ...(m.buildings||[]).map(b=>(b.x||0)+(b.w||0)+80), ...(m.roads||[]).map(r=>(r.x||0)+(r.w||0)+80), ...((m.paths||[]).map(p=>(p.x||0)+(p.w||0)+80)), ...((m.medians||[]).map(d=>(d.x||0)+(d.w||0)+80)), ((m.gate&&m.gate.x)||0)+300, ((m.backGate&&m.backGate.x)||0)+300);
-    const maxY = Math.max(WORLD_H, ...(m.buildings||[]).map(b=>(b.y||0)+(b.h||0)+120), ...(m.roads||[]).map(r=>(r.y||0)+(r.h||0)+120), ...((m.paths||[]).map(p=>(p.y||0)+(p.h||0)+120)), ...((m.medians||[]).map(d=>(d.y||0)+(d.h||0)+120)), ((m.gate&&m.gate.y)||0)+300, ((m.backGate&&m.backGate.y)||0)+300);
-    WORLD_W = Math.max(WORLD_W, Math.ceil(maxX/20)*20);
-    WORLD_H = Math.max(WORLD_H, Math.ceil(maxY/20)*20);
     const fill = (arr, src) => { if (Array.isArray(src)) { arr.length = 0; for (const o of src) arr.push(o); } };
     fill(BUILDINGS, m.buildings); fill(ROADS, m.roads); fill(PATHS, m.paths); fill(MEDIANS, m.medians);
     const merge = (o, src) => { if (src) Object.assign(o, src); };
@@ -246,18 +242,20 @@ function autoBackGate(m) {
 const getBackGate = () => MAP_EXTRAS.backGate || autoBackGate(snapshotMap());
 function backGateInfo(bg, W, H) {
   const side = SIDES.includes(bg.side) ? bg.side : 'W', horiz = side === 'N' || side === 'S';
+  const width = Math.min(500, Math.max(100, Number.isFinite(+bg.width) && +bg.width > 0 ? +bg.width : 230));
+  const scale = width / 230;
   const at = Math.round(horiz ? Math.min(W - 150, Math.max(150, bg.x || W / 2)) : Math.min(H - 150, Math.max(150, bg.y || H / 2)));
-  const gap = [at - 85, at + 85];
+  const gap = [at - 85 * scale, at + 85 * scale];
   const inward = { N: [0, 1], S: [0, -1], E: [-1, 0], W: [1, 0] }[side];
-  const o = { side, horiz, at, gap, inward, back: true };
-  if (side === 'W') Object.assign(o, { x: 0, y: at, inside: { x: 45, y: at }, outside: { x: -10, y: at }, box: { x: 0, y: at - 140, w: 80, h: 250 },
-    pillars: [{ x: 30, y: at - 105, w: 34, h: 20 }, { x: 30, y: at + 85, w: 34, h: 20 }], sortY: at + 105 });
-  else if (side === 'E') Object.assign(o, { x: W, y: at, inside: { x: W - 45, y: at }, outside: { x: W + 10, y: at }, box: { x: W - 80, y: at - 140, w: 80, h: 250 },
-    pillars: [{ x: W - 64, y: at - 105, w: 34, h: 20 }, { x: W - 64, y: at + 85, w: 34, h: 20 }], sortY: at + 105 });
-  else if (side === 'N') Object.assign(o, { x: at, y: 0, inside: { x: at, y: 50 }, outside: { x: at, y: -10 }, box: { x: at - 110, y: 0, w: 220, h: 110 },
-    pillars: [{ x: at - 105, y: 70, w: 20, h: 24 }, { x: at + 85, y: 70, w: 20, h: 24 }], sortY: 94 });
-  else Object.assign(o, { x: at, y: H, inside: { x: at, y: H - 55 }, outside: { x: at, y: H + 10 }, box: { x: at - 110, y: H - 110, w: 220, h: 110 },
-    pillars: [{ x: at - 105, y: H - 66, w: 20, h: 24 }, { x: at + 85, y: H - 66, w: 20, h: 24 }], sortY: H });
+  const o = { side, horiz, at, width, gap, inward, back: true };
+  if (side === 'W') Object.assign(o, { x: 0, y: at, inside: { x: 45 * scale, y: at }, outside: { x: -10 * scale, y: at }, box: { x: 0, y: at - 125 * scale, w: 80 * scale, h: 250 * scale },
+    pillars: [{ x: 30 * scale, y: at - 105 * scale, w: 34 * scale, h: 20 * scale }, { x: 30 * scale, y: at + 85 * scale, w: 34 * scale, h: 20 * scale }], sortY: at + 105 * scale });
+  else if (side === 'E') Object.assign(o, { x: W, y: at, inside: { x: W - 45 * scale, y: at }, outside: { x: W + 10 * scale, y: at }, box: { x: W - 80 * scale, y: at - 125 * scale, w: 80 * scale, h: 250 * scale },
+    pillars: [{ x: W - 64 * scale, y: at - 105 * scale, w: 34 * scale, h: 20 * scale }, { x: W - 64 * scale, y: at + 85 * scale, w: 34 * scale, h: 20 * scale }], sortY: at + 105 * scale });
+  else if (side === 'N') Object.assign(o, { x: at, y: 0, inside: { x: at, y: 50 * scale }, outside: { x: at, y: -10 * scale }, box: { x: at - 110 * scale, y: 0, w: 220 * scale, h: 110 * scale },
+    pillars: [{ x: at - 105 * scale, y: 70 * scale, w: 20 * scale, h: 24 * scale }, { x: at + 85 * scale, y: 70 * scale, w: 20 * scale, h: 24 * scale }], sortY: 94 * scale });
+  else Object.assign(o, { x: at, y: H, inside: { x: at, y: H - 55 * scale }, outside: { x: at, y: H + 10 * scale }, box: { x: at - 110 * scale, y: H - 110 * scale, w: 220 * scale, h: 110 * scale },
+    pillars: [{ x: at - 105 * scale, y: H - 66 * scale, w: 20 * scale, h: 24 * scale }, { x: at + 85 * scale, y: H - 66 * scale, w: 20 * scale, h: 24 * scale }], sortY: H });
   return o;
 }
 
