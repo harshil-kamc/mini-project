@@ -13,7 +13,7 @@ let dpr = 1, zoom = 1, VW = 0, VH = 0;
 let camZoom = 1;
 const GATE_INFO = gateInfo(GATE, WORLD_W, WORLD_H);
 const BACK_GATE_INFO = backGateInfo(getBackGate(), WORLD_W, WORLD_H);
-const GATE_IMAGE_SOLIDS = [...GATE_INFO.pillars, ...gateImageStructureBoxes(GATE_INFO)];
+const GATE_IMAGE_SOLIDS = GATE_INFO.pillars;
 try { camZoom = clamp(+localStorage.getItem('mvsr_cam_zoom') || 1, 0.6, 1.6); } catch (e) { /* storage unavailable */ }
 function setCamZoom(f) {
   camZoom = clamp(camZoom * f, 0.6, 1.6);
@@ -24,7 +24,7 @@ const cam = { x: 0, y: 0 };
 let ground = null, miniBase = null;
 
 function resize() {
-  dpr = Math.min(2, window.devicePixelRatio || 1);
+  dpr = Math.min(1.25, window.devicePixelRatio || 1);
   cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
   cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
   // Close-up camera on the player; + / - keys adjust it (remembered in this browser).
@@ -592,6 +592,19 @@ function eachNearbyNpc(n, fn) {
   }
 }
 
+function vehicleAhead(x, y) {
+  if (typeof TRAFFIC === 'undefined' || !TRAFFIC.cars) return false;
+  for (const v of TRAFFIC.cars) {
+    if (!v.on || v.alpha < 0.2) continue;
+    const d = Math.hypot(
+      v.x + Math.cos(v.ang || 0) * (v.v || 0) * 0.4 - x,
+      v.y + Math.sin(v.ang || 0) * (v.v || 0) * 0.4 - y
+    );
+    if (d < Math.max(v.W || 40, v.L || 40) / 2 + 34) return true;
+  }
+  return false;
+}
+
 function updateNPC(n, dt) {
   const z = npcZone(n);
   if (n.inside) {
@@ -716,7 +729,6 @@ function updateNPC(n, dt) {
   });
   if (sx || sy) { const l = Math.hypot(sx, sy); vx += sx / l * step * 0.45; vy += sy / l * step * 0.45; }
   const nearVehicle = (x,y)=> typeof vehicleBlocks==='function' && vehicleBlocks(x,y,n.x,n.y);
-  const vehicleAhead = (x,y)=>{ if(typeof TRAFFIC==='undefined'||!TRAFFIC.cars) return false; for(const v of TRAFFIC.cars){ if(!v.on||v.alpha<0.2) continue; const d=Math.hypot((v.x+(Math.cos(v.ang||0)*(v.v||0)*0.4)) - x, (v.y+(Math.sin(v.ang||0)*(v.v||0)*0.4)) - y); if(d < (Math.max(v.W||40,v.L||40)/2 + 34)) return true; } return false; };
   const free = (x, y) => !blocked(x, y) && !nearVehicle(x, y);
   const px = n.x, py = n.y;
   let moved = false;
@@ -1506,7 +1518,7 @@ function renderHotbar() {
 let hudT = 0, lastObjective = '', lastTgt = null;
 function updateHUD(dt) {
   hudT -= dt;
-  if (hudT > 0) { drawMinimap(lastTgt); return; }   // radar animates every frame; text updates on a tick
+  if (hudT > 0) return;
   hudT = 0.15;
   const h = hour(), day = h >= 6 && h < 18.5;
   const dayTxt = `Day ${S.day}/${LAST_DAY} · ${DAY_NAMES[weekday()]}`;

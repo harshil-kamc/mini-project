@@ -705,9 +705,10 @@ function renderPanel() {
         ${sel.key === 'gate'
           ? `<div class="grid2" style="margin-top:6px"><div class="field">Map X<input type="number" id="gate-x" value="${Math.round(gi.x)}" min="0" max="${M.world.w}"></div><div class="field">Map Y<input type="number" id="gate-y" value="${Math.round(gi.y)}" min="0" max="${M.world.h}"></div></div>`
           : `<div class="field" style="margin-top:6px">Position along wall<input type="number" id="gate-at" value="${gi.at}" step="10" min="150" max="${gi.horiz ? M.world.w - 150 : M.world.h - 150}"></div>`}
-        ${sel.key === 'gate' && gi.horiz ? `<div class="field" style="margin-top:6px">Front gate image width<input type="number" id="gate-width" value="${Math.round(gi.width)}" min="100" max="900" step="10"></div>` : ''}
+        ${sel.key === 'gate' && gi.horiz ? `<div class="field" style="margin-top:6px">Front gate image width<input type="number" id="gate-width" value="${Math.round(gi.width)}" min="100" max="900" step="10"></div>`
+          : sel.key === 'backGate' ? `<div class="field" style="margin-top:6px">Back gate image width<input type="number" id="back-gate-width" value="${Math.round(gi.width)}" min="100" max="500" step="10"></div>` : ''}
         <p class="muted">${sel.key === 'gate' ? 'Drag the front gate anywhere on the map, or enter map X and Y. The boundary wall stays intact when the gate is moved inside.'
-          : 'College buses, staff cars and bikes come in through the main gate or this back gate. Put it where a road meets the wall.'}</p>`;
+          : 'College buses, staff cars and bikes come in through the main gate or this back gate. Put it where a road meets the wall; set its image width to resize it.'}</p>`;
     } else h += `<div class="grid2" style="margin-top:6px">${numField('x', 'x', o)}${numField('y', 'y', o)}</div>`;
   } else if (sel.type === 'lamp' || sel.type === 'bench' || sel.type === 'bin') {
     h += `<div class="grid2" style="margin-top:6px">${numField('x', 'x', o)}${numField('y', 'y', o)}</div>`;
@@ -783,6 +784,12 @@ function renderPanel() {
     const v = +gw.value;
     if (Number.isFinite(v) && v >= 100 && v <= 900) { o.width = v; syncGateZone(); commit('Resized the front gate'); }
     else { gw.value = Math.round(gateGeo('gate').width); status('Gate width must be between 100 and 900.'); }
+  };
+  const bgw = $('#back-gate-width');
+  if (bgw) bgw.onchange = () => {
+    const v = +bgw.value;
+    if (Number.isFinite(v) && v >= 100 && v <= 500) { o.width = v; commit('Resized the back gate'); }
+    else { bgw.value = Math.round(gateGeo('backGate').width); status('Back gate width must be between 100 and 500.'); }
   };
   const collision = $('#item-collision');
   if (collision) collision.onchange = () => {
