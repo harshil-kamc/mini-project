@@ -25,6 +25,7 @@ const medianRadius = (o) => Math.min(Math.max(0, Number.isFinite(+o.radius) ? +o
 // Street lights, trees, benches and bins become editable items (filled in from the automatic placement the first time).
 function ensureExtras(m) {
   if (!Array.isArray(m.lamps)) m.lamps = autoLamps(m);
+  m.lamps = m.lamps.map(l => decorateLamp(l, m));
   if (!Array.isArray(m.trees)) m.trees = autoTrees(m);
   if (!Array.isArray(m.benches)) m.benches = autoBenches(m);
   if (!Array.isArray(m.bins)) m.bins = autoBins(m);
@@ -45,6 +46,10 @@ const BIN_KINDS = { bin: 'Trash can', binDark: 'Dark trash can', hydrant: 'Fire 
 const MAP_IMG = new Image();
 MAP_IMG.onload = () => draw();
 MAP_IMG.src = 'assets/campus_map.png';
+const EDITOR_LAMP_IMAGES = { single: new Image(), double: new Image() };
+EDITOR_LAMP_IMAGES.single.src = 'assets/kenney/prop_light.png';
+EDITOR_LAMP_IMAGES.double.src = 'assets/kenney/prop_light_double.png';
+EDITOR_LAMP_IMAGES.single.onload = EDITOR_LAMP_IMAGES.double.onload = () => draw();
 const ROCK_IMG = new Image();
 ROCK_IMG.onload = () => draw();
 ROCK_IMG.src = 'assets/itch/rocks.png';
@@ -72,6 +77,8 @@ const CAN_SAVE_FILE = location.protocol.startsWith('http') && !ONLINE;
 let fileOk = null, saveT = 0;
 function persist(msg) {
   M.savedAt = Date.now(); M.layoutVersion = LAYOUT_VERSION;
+  if ($('#world-w')) $('#world-w').value = M.world.w;
+  if ($('#world-h')) $('#world-h').value = M.world.h;
   let local = true;
   try { localStorage.setItem(MAP_KEY, JSON.stringify(M)); } catch (e) { local = false; }
   status(`${msg} …saving`);
@@ -95,8 +102,25 @@ function setSaveState(ok) {
       ? '🌐 <b>Online version: changes are saved only in this browser.</b> To change the map for everyone, click <b>💾 Export map file</b>, put the downloaded <b>custom_map.js</b> into the project\'s <b>js</b> folder and deploy again.'
       : '⚠ <b>Changes are only saved in this browser.</b> To save permanently, close this page and open the game with <b>Start Game.bat</b> (in the game folder), then edit the map from there.';
 }
-function undo() { if (hi > 0) { hi--; M = clone(hist[hi]); validateSel(); persist('Undone'); } }
-function redo() { if (hi < hist.length - 1) { hi++; M = clone(hist[hi]); validateSel(); persist('Redone'); } }
+function restoreReferenceOffset(from, to) {
+  if (!refPic.src) return;
+  const dx = (to ? to.x : 0) - (from ? from.x : 0), dy = (to ? to.y : 0) - (from ? from.y : 0);
+  if (dx || dy) { refPic.x += dx; refPic.y += dy; saveRef(); }
+}
+function undo() {
+  if (hi > 0) {
+    const previousBase = M.mapBase;
+    hi--; M = clone(hist[hi]); restoreReferenceOffset(previousBase, M.mapBase);
+    validateSel(); persist('Undone');
+  }
+}
+function redo() {
+  if (hi < hist.length - 1) {
+    const previousBase = M.mapBase;
+    hi++; M = clone(hist[hi]); restoreReferenceOffset(previousBase, M.mapBase);
+    validateSel(); persist('Redone');
+  }
+}
 function validateSel() { if (sel && !ref(sel)) sel = null; }
 let stTimer = 0;
 function status(t) { const s = $('#status'); s.textContent = t; clearTimeout(stTimer); stTimer = setTimeout(() => { s.textContent = 'Ready'; }, 3500); }
@@ -124,7 +148,12 @@ function ref(s) {
 // Bounding box drawn/hit-tested for an item (points get a fixed-size box around their spot).
 function box(s) {
   const o = ref(s); if (!o) return null;
-  if (s.type === 'lamp') return { x: o.x - 10, y: o.y - 80, w: 20, h: 84 };
+  if (s.type === 'lamp') {
+    const double = o.double || o.side === 'T' || o.side === 'B';
+    const im = EDITOR_LAMP_IMAGES[double ? 'double' : 'single'];
+    const w = Math.max(20, (im.naturalWidth || 8) * 3), h = Math.max(84, (im.naturalHeight || 28) * 3);
+    return { x: o.x - w / 2, y: o.y - h, w, h };
+  }
   if (s.type === 'tree') { const k = o.s || 1; return { x: o.x - 36 * k, y: o.y - 115 * k, w: 72 * k, h: 120 * k }; }
   if (s.type === 'bench') return o.rot ? { x: o.x - 2, y: o.y - 27, w: 22, h: 54 } : { x: o.x - 2, y: o.y - 8, w: 54, h: 22 };
   if (s.type === 'bin') return { x: o.x - 4, y: o.y - 4, w: 40, h: 40 };
@@ -181,6 +210,32 @@ function zoomAt(f, sx, sy) {
   view.x = wx - sx / view.s; view.y = wy - sy / view.s;
   draw();
 }
+function worldResizeHandles() {
+  const [x0, y0] = toScreen(0, 0), [x1, y1] = toScreen(M.world.w, M.world.h);
+  return [
+    { edge: 'n', sx: (x0 + x1) / 2, sy: y0 },
+    { edge: 'e', sx: x1, sy: (y0 + y1) / 2 },
+    { edge: 's', sx: (x0 + x1) / 2, sy: y1 },
+    { edge: 'w', sx: x0, sy: (y0 + y1) / 2 },
+  ];
+}
+function hitWorldResizeHandle(sx, sy) {
+  return worldResizeHandles().find(h => Math.abs(h.sx - sx) <= 14 && Math.abs(h.sy - sy) <= 14);
+}
+function drawWorldResizeHandles() {
+  const [x0, y0] = toScreen(0, 0), [x1, y1] = toScreen(M.world.w, M.world.h);
+  g.save();
+  g.strokeStyle = '#07131d'; g.lineWidth = 2;
+  g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  for (const h of worldResizeHandles()) {
+    const horizontal = h.edge === 'n' || h.edge === 's', w = horizontal ? 30 : 14, height = horizontal ? 14 : 30;
+    g.fillStyle = '#ffd60a'; g.fillRect(h.sx - w / 2, h.sy - height / 2, w, height);
+    g.strokeRect(h.sx - w / 2, h.sy - height / 2, w, height);
+    g.fillStyle = '#07131d'; g.font = 'bold 13px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(horizontal ? '↕' : '↔', h.sx, h.sy);
+  }
+  g.restore();
+}
 
 // ── Reference picture ────────────────────────────────────────
 let refPic = { src: null, x: 0, y: 0, w: 1000, rot: 0, op: 0.5 };
@@ -217,8 +272,9 @@ function draw() {
   g.fillStyle = '#6aa84f'; rectPath({ x: 0, y: 0, w: M.world.w, h: M.world.h }); g.fill();
   // the hand-drawn campus picture as the base (its red background is transparent, so this grass shows through there)
   if (show.mapPic && MAP_IMG.complete && MAP_IMG.naturalWidth) {
-    const [ox, oy] = toScreen(0, 0);
-    g.drawImage(MAP_IMG, ox, oy, M.world.w * view.s, M.world.h * view.s);
+    const base = M.mapBase || { x: 0, y: 0, w: M.world.w, h: M.world.h };
+    const [ox, oy] = toScreen(base.x, base.y);
+    g.drawImage(MAP_IMG, ox, oy, base.w * view.s, base.h * view.s);
   }
   if (show.mapImages) M.mapImages.forEach((item) => {
     const img = cachedMapImage(item.src);
@@ -315,9 +371,20 @@ function draw() {
     g.beginPath(); g.arc(tx, ty - 70 * k * view.s, Math.max(2, r), 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 1; g.stroke();
   });
   if (show.lamps) M.lamps.forEach((l) => {
-    const [lx, ly] = toScreen(l.x, l.y);
-    g.strokeStyle = '#2b2d42'; g.lineWidth = Math.max(1.5, 4 * view.s); g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx, ly - 70 * view.s); g.stroke();
-    g.fillStyle = '#ffe066'; g.beginPath(); g.arc(lx, ly - 72 * view.s, Math.max(3, 7 * view.s), 0, 7); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke();
+    const double = l.double || l.side === 'T' || l.side === 'B';
+    const im = EDITOR_LAMP_IMAGES[double ? 'double' : 'single'];
+    const [lx, ly] = toScreen(l.x, l.y + 1);
+    if (im.complete && im.naturalWidth) {
+      const w = im.naturalWidth * 3 * view.s, h = im.naturalHeight * 3 * view.s;
+      g.save(); g.imageSmoothingEnabled = false;
+      if (!double && l.side === 'L') {
+        g.translate(lx, 0); g.scale(-1, 1); g.drawImage(im, -w / 2, ly - h, w, h);
+      } else g.drawImage(im, lx - w / 2, ly - h, w, h);
+      g.restore();
+    } else {
+      g.strokeStyle = '#2b2d42'; g.lineWidth = Math.max(1.5, 4 * view.s); g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx, ly - 70 * view.s); g.stroke();
+      g.fillStyle = '#ffe066'; g.beginPath(); g.arc(lx, ly - 72 * view.s, Math.max(3, 7 * view.s), 0, 7); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke();
+    }
   });
   if (show.zones) for (const k of Object.keys(M.zones)) {
     const z = M.zones[k]; g.strokeStyle = '#ffd60a'; g.setLineDash([6, 4]); g.lineWidth = 2; rectPath(z); g.stroke(); g.setLineDash([]);
@@ -359,6 +426,7 @@ function draw() {
     const t = `${label(sel)}  ${Math.round(b.w)}×${Math.round(b.h)}`; const tw = g.measureText(t).width + 10;
     g.fillStyle = '#ff006e'; g.fillRect(lx, ly - 20, tw, 18); g.fillStyle = '#fff'; g.fillText(t, lx + 5, ly - 4);
   }
+  drawWorldResizeHandles();
 }
 function handles(b) {
   const [x, y] = toScreen(b.x, b.y), w = b.w * view.s, h = b.h * view.s;
@@ -448,10 +516,22 @@ function hit(wx, wy) {
 let drag = null;
 const snapV = (v, free) => { const s = +$('#snap').value; return free || s <= 1 ? Math.round(v) : Math.round(v / s) * s; };
 function mpos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+function translateMap(dx, dy) {
+  for (const key of ['buildings', 'roads', 'paths', 'medians', 'lamps', 'trees', 'benches', 'bins', 'rocks', 'mapImages']) {
+    for (const o of M[key] || []) { o.x += dx; o.y += dy; }
+  }
+  for (const key of ['areas', 'zones']) for (const o of Object.values(M[key] || {})) { o.x += dx; o.y += dy; }
+  for (const key of ['gate', 'backGate', 'fountain', 'notice', 'mapBase']) {
+    const o = M[key]; if (o) { o.x += dx; o.y += dy; }
+  }
+  if (refPic.src) { refPic.x += dx; refPic.y += dy; }
+}
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('mousedown', (e) => {
   const [sx, sy] = mpos(e), [wx, wy] = toWorld(sx, sy);
   if (e.button === 2 || e.button === 1) { drag = { kind: 'pan', sx, sy, vx: view.x, vy: view.y }; return; }
+  const worldHandle = hitWorldResizeHandle(sx, sy);
+  if (worldHandle) { drag = { kind: 'world-resize', edge: worldHandle.edge, sx, sy, applied: 0, moved: false }; return; }
   if (refMode && refPic.src) { drag = { kind: 'ref', wx, wy, ox: refPic.x, oy: refPic.y }; return; }
   const dh = doorHandle();
   if (dh && Math.hypot(dh.sx - sx, dh.sy - sy) <= 13) { drag = { kind: 'door', moved: false }; return; }
@@ -475,6 +555,8 @@ window.addEventListener('mousemove', (e) => {
   $('#coords').textContent = `x ${Math.round(wx)}  y ${Math.round(wy)}  ·  zoom ${Math.round(view.s * 100)}%`;
   if (!drag) {
     let cur = refMode ? 'move' : 'default';
+    const wh = !refMode && hitWorldResizeHandle(sx, sy);
+    if (wh) cur = wh.edge === 'n' || wh.edge === 's' ? 'ns-resize' : 'ew-resize';
     if (!refMode && sel && resizable(sel)) { const h = handles(box(sel)).find(h => Math.abs(h.sx - sx) <= 8 && Math.abs(h.sy - sy) <= 8); if (h) cur = CURSORS[h.k]; }
     const dh = !refMode && doorHandle(); if (dh && Math.hypot(dh.sx - sx, dh.sy - sy) <= 13) cur = 'grab';
     if (!refMode && cur === 'default' && hit(wx, wy)) cur = 'grab';
@@ -484,6 +566,22 @@ window.addEventListener('mousemove', (e) => {
   const free = e.altKey;
   if (drag.kind === 'pan') { view.x = drag.vx - (sx - drag.sx) / view.s; view.y = drag.vy - (sy - drag.sy) / view.s; draw(); return; }
   if (drag.kind === 'ref') { refPic.x = Math.round(drag.ox + wx - drag.wx); refPic.y = Math.round(drag.oy + wy - drag.wy); syncRefInputs(); draw(); return; }
+  if (drag.kind === 'world-resize') {
+    const direction = drag.edge === 'n' || drag.edge === 'w' ? -1 : 1;
+    const pointerDelta = drag.edge === 'n' || drag.edge === 's' ? sy - drag.sy : sx - drag.sx;
+    const step = free ? 1 : 50, amount = Math.max(0, Math.round(direction * pointerDelta / view.s / step) * step);
+    const delta = amount - drag.applied;
+    if (!delta) return;
+    const dx = drag.edge === 'w' ? delta : 0, dy = drag.edge === 'n' ? delta : 0;
+    if (!M.mapBase) M.mapBase = { x: 0, y: 0, w: M.world.w, h: M.world.h };
+    if (dx || dy) translateMap(dx, dy);
+    if (drag.edge === 'w' || drag.edge === 'e') M.world.w += delta;
+    else M.world.h += delta;
+    drag.applied = amount; drag.moved = true;
+    $('#world-w').value = M.world.w; $('#world-h').value = M.world.h;
+    $('#coords').textContent = `Map ${M.world.w} × ${M.world.h} · drag to expand ${drag.edge === 'n' ? 'top' : drag.edge === 's' ? 'bottom' : drag.edge === 'w' ? 'left' : 'right'}`;
+    draw(); return;
+  }
   const o = ref(sel), dx = wx - drag.wx, dy = wy - drag.wy;
   if (drag.kind === 'door') {
     placeDoor(o, wx, wy, free); drag.moved = true;
@@ -518,6 +616,10 @@ function endDrag() {
   if (!drag) return;
   const d = drag; drag = null;
   if (d.kind === 'ref') saveRef();
+  else if (d.kind === 'world-resize' && d.moved) {
+    if (refPic.src) saveRef();
+    commit(`Expanded map at the ${d.edge === 'n' ? 'top' : d.edge === 's' ? 'bottom' : d.edge === 'w' ? 'left' : 'right'}`);
+  }
   else if (d.moved && sel) commit(d.kind === 'move' ? `Moved ${label(sel)}` : d.kind === 'door' ? `Moved the entrance of ${label(sel)}` : `Resized ${label(sel)}`);
 }
 window.addEventListener('mouseup', endDrag);

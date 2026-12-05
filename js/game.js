@@ -716,7 +716,9 @@ function updateNPC(n, dt) {
     gx = n.path[0].x; gy = n.path[0].y;
   }
   const dx = gx - n.x, dy = gy - n.y, dg = Math.max(0.001, Math.hypot(dx, dy));
-  if (vehicleAhead(n.x, n.y) || vehicleAhead(n.x + (dx||0)*0.2, n.y + (dy||0)*0.2)) { n.moving=false; n.wait=Math.max(n.wait||0, 0.25); n.bubble = n.bubbleT>0?n.bubble:'!'; n.bubbleT=Math.max(n.bubbleT||0,0.2); return; }
+  if (vehicleAhead(n.x, n.y) || vehicleAhead(n.x + (dx||0)*0.2, n.y + (dy||0)*0.2)) {
+    n.moving = false; n.wait = Math.max(n.wait || 0, 0.25); return;
+  }
 
   const step = Math.min(sp * dt, dg + 0.5);
   let vx = dx / dg * step, vy = dy / dg * step;
@@ -827,6 +829,8 @@ const SPOTS = [
   { id: 'notice', x: NOTICE.x + 25, y: NOTICE.y + 14, r: 50, label: '📋 Read the notice board' },
 ];
 
+const TARGET_EXIT_BUFFER = 14;
+const TARGET_SWITCH_MARGIN = 12;
 function findTarget() {
   let best = null, bd = 1e9;
   const consider = (d, r, o) => { if (d < r && d < bd) { bd = d; best = o; } };
@@ -834,6 +838,26 @@ function findTarget() {
   for (const p of S.pickups) consider(Math.hypot(p.x - S.x, p.y - S.y), 40, { kind: 'pickup', p, x: p.x, y: p.y - 34, label: `Pick up ${ITEMS[p.id].name}` });
   for (const b of BUILDINGS) { const d = doorOf(b.id); consider(Math.hypot(d.x - S.x, d.y - S.y), 55, { kind: 'door', b, x: d.x, y: d.y - 80, label: `Enter ${b.name}` }); }
   for (const s of SPOTS) consider(Math.hypot(s.x - S.x, s.y - S.y), s.r, { kind: 'spot', s, x: s.x, y: s.y - 60, label: s.label });
+  if (target) {
+    let d = Infinity, range = 0, current = target;
+    if (target.kind === 'npc' && target.n.visible) {
+      d = Math.hypot(target.n.x - S.x, target.n.y - S.y); range = 50 + TARGET_EXIT_BUFFER;
+      current = { ...target, x: target.n.x, y: target.n.y - 62 };
+    } else if (target.kind === 'pickup' && S.pickups.includes(target.p)) {
+      d = Math.hypot(target.p.x - S.x, target.p.y - S.y); range = 40 + TARGET_EXIT_BUFFER;
+      current = { ...target, x: target.p.x, y: target.p.y - 34 };
+    } else if (target.kind === 'door' && BUILDINGS.includes(target.b)) {
+      const door = doorOf(target.b);
+      d = Math.hypot(door.x - S.x, door.y - S.y); range = 55 + TARGET_EXIT_BUFFER;
+      current = { ...target, x: door.x, y: door.y - 80 };
+    } else if (target.kind === 'spot' && SPOTS.includes(target.s)) {
+      d = Math.hypot(target.s.x - S.x, target.s.y - S.y); range = target.s.r + TARGET_EXIT_BUFFER;
+      current = { ...target, x: target.s.x, y: target.s.y - 60 };
+    }
+    const same = best && best.kind === target.kind && best.n === target.n &&
+      best.p === target.p && best.b === target.b && best.s === target.s;
+    if (d < range && (!best || same || bd >= d - TARGET_SWITCH_MARGIN)) return same ? best : current;
+  }
   return best;
 }
 
@@ -1836,9 +1860,8 @@ function render(t) {
   }
   // Interaction marker
   if (target && !paused()) {
-    const by = target.y + Math.sin(t * 6) * 4;
     ctx.fillStyle = '#ffd60a'; ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(target.x - 9, by - 12); ctx.lineTo(target.x + 9, by - 12); ctx.lineTo(target.x, by); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(target.x - 9, target.y - 12); ctx.lineTo(target.x + 9, target.y - 12); ctx.lineTo(target.x, target.y); ctx.closePath(); ctx.fill(); ctx.stroke();
   }
   // Floating stat changes
   ctx.font = 'bold 16px Bangers, Impact, sans-serif';

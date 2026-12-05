@@ -44,7 +44,7 @@ const MAP_IMAGES = MAP_EXTRAS.mapImages || [];
   // street lights stand on the footpath next to their road, leaning over it (positions saved in the editor are kept, just moved off the asphalt)
   // Use editor-placed lamp positions exactly when provided.
   const lampSrc = (MAP_EXTRAS.lamps && MAP_EXTRAS.lamps.length) ? MAP_EXTRAS.lamps : autoLamps(m);
-  LAMPS.push(...lampSrc.map(l => ({ x:+l.x||0, y:+l.y||0, side:l.side||null, double:!!l.double })).filter(l=>l.x||l.y));
+  LAMPS.push(...lampSrc.map(l => decorateLamp(l, m)).map(l => ({ ...l, x: +l.x || 0, y: +l.y || 0 })).filter(l => l.x || l.y));
   TREES.push(...(MAP_EXTRAS.trees || autoTrees(m)));
   BENCHES.push(...(MAP_EXTRAS.benches || autoBenches(m)));
   BINS.push(...(MAP_EXTRAS.bins || autoBins(m)));
@@ -198,7 +198,10 @@ function makeGround() {
 
   // The hand-drawn campus picture sits above the painted ground, areas, parking and paths.
   // Its transparent red regions let the game's grass and underlying placements show through.
-  if (MAP_IMG.complete && MAP_IMG.naturalWidth) g.drawImage(MAP_IMG, 0, 0, WORLD_W, WORLD_H);
+  if (MAP_IMG.complete && MAP_IMG.naturalWidth) {
+    const base = MAP_EXTRAS.mapBase || { x: 0, y: 0, w: WORLD_W, h: WORLD_H };
+    g.drawImage(MAP_IMG, base.x, base.y, base.w, base.h);
+  }
   for (const item of MAP_IMAGES) {
     const img = mapAssetImage(item);
     if (img.complete && img.naturalWidth) g.drawImage(img, item.x, item.y, item.w, item.h);

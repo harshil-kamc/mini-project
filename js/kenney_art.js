@@ -108,7 +108,7 @@ function drawPixelLamp(g, l, dark) {
   const img = useDouble ? dbl : im;
   if (!img) return false;
   g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(l.x + 3, l.y, 9, 3, 0, 0, 7); g.fill();
-  drawPixelSprite(g, img, l.x, l.y + 1, LAMP_SCALE);
+  drawPixelSprite(g, img, l.x, l.y + 1, LAMP_SCALE, !useDouble && l.side === 'L');
   if (dark > 0.25) {
     g.fillStyle = '#fff3b0';
     for (const h of lampHead(l, img, LAMP_SCALE, useDouble)) { g.beginPath(); g.arc(h.x, h.y + 4, 5, 0, 7); g.fill(); }
@@ -289,7 +289,7 @@ function drawTileTree(g, tr) {
 // when it stands on the left of a road so the lamp always hangs over the road. Lamps beside left-right roads use the
 // double-arm lamp (pole in the middle). The base ends 2 px above the tile bottom.
 const MC_LAMP_K = 2.3;
-const lampKind = (l) => (l.side === 'T' || l.side === 'B') ? 'double' : 'single';
+const lampKind = (l) => (l.double || l.side === 'T' || l.side === 'B') ? 'double' : 'single';
 function mcLampHeads(l) {
   const k = MC_LAMP_K, top = l.y - 46 * k;
   if (lampKind(l) === 'double') return [{ x: l.x - 6 * k, y: top + 3 * k }, { x: l.x + 6 * k, y: top + 3 * k }];
