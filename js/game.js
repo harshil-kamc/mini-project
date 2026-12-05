@@ -1939,7 +1939,7 @@ function frame(now) {
 addEventListener('keydown', (e) => {
   const introEl = $('#intro');
   if (introEl && !introEl.classList.contains('hidden')) {
-   
+
     return;
   }
   if (!S) {
