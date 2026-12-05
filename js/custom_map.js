@@ -255,7 +255,7 @@ window.CUSTOM_MAP = {
   },
   {
    "x": 1390,
-   "y": 1840,
+   "y": 1860,
    "w": 390,
    "h": 110
   },
@@ -334,10 +334,10 @@ window.CUSTOM_MAP = {
  ],
  "areas": {
   "ground": {
-   "x": 300,
-   "y": 0,
-   "w": 1500,
-   "h": 520
+   "x": 350,
+   "y": 30,
+   "w": 1420,
+   "h": 490
   },
   "court": {
    "x": 1420,
@@ -346,10 +346,10 @@ window.CUSTOM_MAP = {
    "h": 210
   },
   "parking": {
-   "x": 0,
-   "y": 0,
-   "w": 350,
-   "h": 520
+   "x": 20,
+   "y": 20,
+   "w": 330,
+   "h": 500
   },
   "parking2": {
    "x": 30,
@@ -503,8 +503,8 @@ window.CUSTOM_MAP = {
    "y": 1950
   },
   {
-   "x": 1400,
-   "y": 690
+   "x": 1410,
+   "y": 740
   },
   {
    "x": 1410,
@@ -611,7 +611,7 @@ window.CUSTOM_MAP = {
    "kind": "bin"
   },
   {
-   "x": 1400,
+   "x": 1420,
    "y": 990,
    "kind": "hydrant"
   },
@@ -631,8 +631,8 @@ window.CUSTOM_MAP = {
    "kind": "binDark"
   },
   {
-   "x": 1360,
-   "y": 570,
+   "x": 1400,
+   "y": 530,
    "kind": "binDark"
   },
   {
@@ -1060,8 +1060,9 @@ window.CUSTOM_MAP = {
  "backGate": {
   "side": "W",
   "x": 0,
-  "y": 640
+  "y": 730
  },
- "layoutVersion": 11,
- "savedAt": 1795276889338
+ "layoutVersion": 10,
+ "savedAt": 1796490532253
 };
+
