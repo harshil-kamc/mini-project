@@ -425,7 +425,8 @@ function drawTree(g, tr) {
 }
 
 function drawLamp(g, l, dark) {
-  if (drawTileLamp(g, l, dark) || drawPixelLamp(g, l, dark)) return;
+  // Prefer the original Kenney prop streetlight; fall back to tile-sheet/vector.
+  if (drawPixelLamp(g, l, dark) || drawTileLamp(g, l, dark)) return;
   g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(l.x + 3, l.y, 8, 3, 0, 0, 7); g.fill();
   g.fillStyle = '#2b2d42'; g.fillRect(l.x - 2, l.y - 70, 4, 70);
   g.fillStyle = dark > 0.25 ? '#fff3b0' : '#ccc'; g.beginPath(); g.arc(l.x, l.y - 72, 6, 0, 7); g.fill();

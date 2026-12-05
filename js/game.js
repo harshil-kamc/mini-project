@@ -11,6 +11,9 @@ const cv = $('#game'), ctx = cv.getContext('2d');
 const light = document.createElement('canvas'), lg = light.getContext('2d');
 let dpr = 1, zoom = 1, VW = 0, VH = 0;
 let camZoom = 1;
+const GATE_INFO = gateInfo(GATE, WORLD_W, WORLD_H);
+const BACK_GATE_INFO = backGateInfo(getBackGate(), WORLD_W, WORLD_H);
+const GATE_IMAGE_SOLIDS = [...GATE_INFO.pillars, ...gateImageStructureBoxes(GATE_INFO)];
 try { camZoom = clamp(+localStorage.getItem('mvsr_cam_zoom') || 1, 0.6, 1.6); } catch (e) { /* storage unavailable */ }
 function setCamZoom(f) {
   camZoom = clamp(camZoom * f, 0.6, 1.6);
@@ -44,14 +47,20 @@ const SOLIDS = [
   ...LAMPS.map(l => ({ x: l.x - 3, y: l.y - 4, w: 6, h: 4 })),
   { x: FOUNTAIN.x - 58, y: FOUNTAIN.y - 24, w: 116, h: 48 },
   ...MEDIANS,   // the green lawn dividers in the middle of the roads: nobody crosses them
-  ...gateInfo(GATE, WORLD_W, WORLD_H).pillars,
-  ...backGateInfo(getBackGate(), WORLD_W, WORLD_H).pillars,
+  ...GATE_IMAGE_SOLIDS,
+  ...BACK_GATE_INFO.pillars,
   { x: NOTICE.x - 6, y: NOTICE.y - 6, w: 62, h: 6 },
 ];
 function blocked(x, y) {
   const l = x - 10, r = x + 10, t = y - 8, b = y;
   if (l < 30 || r > WORLD_W - 30 || t < 30 || b > WORLD_H - 42) return true;
   for (const s of SOLIDS) if (r > s.x && l < s.x + s.w && b > s.y && t < s.y + s.h) return true;
+  if (S && gateClosedAt(S.min)) for (const s of gateClosedBarrierBoxes(GATE_INFO)) {
+    if (r > s.x && l < s.x + s.w && b > s.y && t < s.y + s.h) return true;
+  }
+  if (S && gateClosedAt(S.min)) for (const s of backGateClosedBarrierBoxes(BACK_GATE_INFO)) {
+    if (r > s.x && l < s.x + s.w && b > s.y && t < s.y + s.h) return true;
+  }
   return false;
 }
 const doorOf = (id) => doorInfo(BUILDINGS.find(q => q.id === id));   // where you stand to enter (any side; see map_loader.js)
@@ -226,24 +235,6 @@ function makeNPCs() {
     sports: ['ground', 'court', 'quad', 'canteenFront'], evening: ['canteenFront', 'audiFront', 'libraryFront', 'hostelFront', 'garden'],
     night: ['hostelFront', 'canteenFront', 'quad'],
   };
-  for (let i = 0; i < 20; i++) {
-    const seed = (rnd() * 1000) | 0;
-    npcs.push({
-      id: 'student' + i, name: 'Student', named: false,
-      kind: i < 12 ? 'hostel' : 'day', home: i % 2 ? 'hostel2' : 'hostel',
-      look: {
-        sprite: 1 + ((rnd() * 7) | 0),
-        skin: pick(['#8d5524', '#c68642', '#e0ac69', '#a86b3c', '#7a4a24', '#d29a6a']),
-        hair: pick(['#111', '#2a1608', '#3b2314', '#0d0d0d']),
-        hairStyle: pick(['short', 'spiky', 'long', 'curly', 'bun', 'short']),
-        shirt: pick(['#e76f51', '#2a9d8f', '#e9c46a', '#264653', '#f4a261', '#8338ec', '#3a86ff', '#ff006e', '#06d6a0', '#adb5bd']),
-        pants: pick(['#2b2d42', '#3d405b', '#1d3557', '#495057']), glasses: rnd() < 0.25,
-        backpack: pick(['#264653', '#6d597a', '#bc4749', '#386641']),
-      },
-      sched: (h) => { const p = pools[periodKey(h)]; return p[(seed + S.day) % p.length]; },
-    });
-  }
-  // Day scholars who come by college bus, and office staff who come by car (see the commute system in kenney_art.js).
   const looks = () => ({
     sprite: 1 + ((rnd() * 7) | 0),
     skin: pick(['#8d5524', '#c68642', '#e0ac69', '#a86b3c', '#7a4a24', '#d29a6a']),
@@ -253,15 +244,25 @@ function makeNPCs() {
     pants: pick(['#2b2d42', '#3d405b', '#1d3557', '#495057']), glasses: rnd() < 0.25,
     backpack: pick(['#264653', '#6d597a', '#bc4749', '#386641']),
   });
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 8; i++) {
+    const seed = (rnd() * 1000) | 0;
+    npcs.push({
+      id: 'student' + i, name: 'Student', named: false,
+      kind: i < 5 ? 'hostel' : 'day', home: i % 2 ? 'hostel2' : 'hostel',
+      look: looks(),
+      sched: (h) => { const p = pools[periodKey(h)]; return p[(seed + S.day) % p.length]; },
+    });
+  }
+  // Day scholars/staff commuters (kept small to avoid crowd glitches).
+  for (let i = 0; i < 6; i++) {
     const seed = (rnd() * 1000) | 0;
     npcs.push({ id: 'bus' + i, name: 'Student', named: false, kind: 'day', look: looks(),
       sched: (h) => { const p = pools[periodKey(h)]; return p[(seed + S.day) % p.length]; } });
   }
   const staffZones = ['blockFront', 'labsFront', 'adminFront', 'libraryFront'];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     npcs.push({ id: 'staff' + i, name: 'Staff', named: false, kind: 'staff', look: { ...looks(), backpack: null, shirt: pick(['#6c757d', '#1d3557', '#9d4edd', '#2a9d8f']) },
-      sched: (h) => h < 12 ? staffZones[i] : h < 13 ? 'canteenFront' : h < 16 ? staffZones[(i + 1) % 4] : 'adminFront' });
+      sched: (h) => h < 12 ? staffZones[i] : h < 13 ? 'canteenFront' : h < 16 ? staffZones[(i + 2) % 4] : 'adminFront' });
   }
   // Who arrives by vehicle (the rest are hostellers or the gate guard), and where they wait when their timetable is empty.
   const STAY = { prof: 'adminFront', coach: 'ground', librarian: 'libraryFront', anna: 'canteenFront', priya: 'libraryFront', sana: 'audiFront' };
@@ -280,9 +281,7 @@ function makeNPCs() {
 }
 const onScreen = (o, m = 80) => o.x > cam.x - m && o.x < cam.x + VW + m && o.y > cam.y - m && o.y < cam.y + VH + m + 60;
 
-const GATE_INFO = gateInfo(GATE, WORLD_W, WORLD_H);
 let gateAlpha = 1;   // fades while you walk behind the gate
-const BACK_GATE_INFO = backGateInfo(getBackGate(), WORLD_W, WORLD_H);
 const GATE_EXIT = GATE_INFO.exit;
 // ── NPC route finding ────────────────────────────────────────
 // A fine walk grid built from the current map. A cell is walkable only if a person standing there has elbow room
@@ -700,17 +699,19 @@ function updateNPC(n, dt) {
   if (sx || sy) { const l = Math.hypot(sx, sy); vx += sx / l * step * 0.45; vy += sy / l * step * 0.45; }
   const free = (x, y) => !blocked(x, y) && !vehicleBlocks(x, y, n.x, n.y);
   const px = n.x, py = n.y;
-  if (free(n.x + vx, n.y + vy)) { n.x += vx; n.y += vy; }
-  else if (free(n.x + dx / dg * step, n.y + dy / dg * step)) { n.x += dx / dg * step; n.y += dy / dg * step; }   // drop the give-way if it pushes into a wall
-  else {
+  let moved = false;
+  if (free(n.x + vx, n.y + vy)) { n.x += vx; n.y += vy; moved = true; }
+  else if (free(n.x + dx / dg * step, n.y + dy / dg * step)) { n.x += dx / dg * step; n.y += dy / dg * step; moved = true; }
+  if (!moved) {
     // slide along the wall, or edge round the corner
-    let moved = false;
     for (const [ax, ay] of [[vx, 0], [0, vy]]) if (!moved && (Math.abs(ax) + Math.abs(ay)) > 0.05 && free(n.x + ax, n.y + ay)) { n.x += ax; n.y += ay; moved = true; }
     if (!moved) for (const turn of [0.6, -0.6, 1.2, -1.2]) {
       const c = Math.cos(turn), s = Math.sin(turn), tx = (dx * c - dy * s) / dg * step, ty = (dx * s + dy * c) / dg * step;
       if (free(n.x + tx, n.y + ty)) { n.x += tx; n.y += ty; moved = true; break; }
     }
   }
+  n.x = clamp(n.x, 40, WORLD_W - 40);
+  n.y = clamp(n.y, 40, WORLD_H - 50);
   const mvx = n.x - px, mvy = n.y - py;
   n.moving = true; n.phase += dt * 10 * n.spd;
   faceTowards(n, Math.abs(mvx) + Math.abs(mvy) > 0.01 ? mvx : dx, Math.abs(mvx) + Math.abs(mvy) > 0.01 ? mvy : dy);
@@ -1022,8 +1023,11 @@ function examFlow(ev) {
 function talkTo(n) {
   n.freeze = 3;
   if (!n.named) {
-    n.bubble = STUDENT_LINES[(Math.random() * STUDENT_LINES.length) | 0]; n.bubbleT = 3.5;
-    if (!S.talked[n.id]) { S.talked[n.id] = true; gain({ social: 1 }); }
+    n.bubble = STUDENT_LINES[(Math.random() * STUDENT_LINES.length) | 0];
+    n.bubbleT = 4;
+    n.bubbleCD = 2;
+    faceTowards(n, S.x - n.x, S.y - n.y);
+    if (!S.talked[n.id]) { S.talked[n.id] = true; gain({ social: 1 }); toast('They chatted with you.', 'good'); }
     return;
   }
   const first = !S.talked[n.id];
@@ -1554,9 +1558,13 @@ function updateHUD(dt) {
 
 // Camera: centred on (x, y).
 function placeCam(x, y) {
-  // The player always stays in the centre of the screen, even near the campus walls.
-  cam.x = x - VW / 2;
-  cam.y = y - VH / 2;
+  // Keep camera inside playable map so the outer red border never comes into view.
+  const m = 32;
+  const minX = m, minY = m;
+  const maxX = Math.max(minX, WORLD_W - VW - m);
+  const maxY = Math.max(minY, WORLD_H - VH - m);
+  cam.x = VW >= WORLD_W - m * 2 ? (WORLD_W - VW) / 2 : clamp(x - VW / 2, minX, maxX);
+  cam.y = VH >= WORLD_H - m * 2 ? (WORLD_H - VH) / 2 : clamp(y - VH / 2, minY, maxY);
 }
 // Corner radar: a round, player-centred map. Big map (M): the whole campus, fitted to the screen.
 const RADAR_SPAN = 1000;   // world units across the radar
@@ -1675,6 +1683,7 @@ function darkness() {
   if (h < 19.5) return 0.68 * (h - 17) / 2.5;
   return 0.68;
 }
+function worldView() { return { x: 0, y: 0, w: WORLD_W, h: WORLD_H }; }
 function warmth() {
   const h = hour() % 24;
   if (h >= 6 && h < 8.5) return 0.16 * (1 - Math.abs(h - 7) / 1.5);
@@ -1708,6 +1717,8 @@ function update(dt) {
     const sp = 175 * (S.energy < 10 ? 0.65 : 1);
     if (!blocked(S.x + vx * sp * dt, S.y) && !vehicleBlocks(S.x + vx * sp * dt, S.y, S.x, S.y)) S.x += vx * sp * dt;
     if (!blocked(S.x, S.y + vy * sp * dt) && !vehicleBlocks(S.x, S.y + vy * sp * dt, S.x, S.y)) S.y += vy * sp * dt;
+    S.x = clamp(S.x, 35, WORLD_W - 35);
+    S.y = clamp(S.y, 35, WORLD_H - 45);
     player.phase += dt * sp / 15;
     player.dir = Math.abs(vx) > Math.abs(vy) ? (vx > 0 ? 'right' : 'left') : (vy > 0 ? 'down' : 'up');
   }
@@ -1717,12 +1728,10 @@ function update(dt) {
   updateGroups(dt);
   if ((crowdT -= dt) <= 0) { crowdT = 0.12; capCrowds(); }
   updateTraffic(dt);
-  for (const n of npcs) if (!n.named && n.visible && n.bubbleCD <= 0 && n.bubbleT <= 0 && Math.hypot(n.x - S.x, n.y - S.y) < 90 && Math.random() < 0.01) {
-    n.bubble = STUDENT_LINES[(Math.random() * STUDENT_LINES.length) | 0]; n.bubbleT = 3; n.bubbleCD = 12;
-  }
+  // NPCs speak when the player presses interact near them.
   target = findTarget();
 
-  // Keep foreground buildings fully visible while the player moves around them.
+  // keep the player in frame, but never show past the map edge
   const pr = { x: S.x - 14, y: S.y - 60, w: 28, h: 60 };
   const k = Math.min(1, dt * 10);
   { const gb = GATE_INFO.box, behind = GATE_INFO.sortY > S.y && rectsOverlap(pr, gb);
@@ -1775,6 +1784,8 @@ function render(t) {
   ctx.textAlign = 'center';
   for (const n of npcs) {
     if (!n.visible || !onScreen(n)) continue;
+    if (n.x < 40 || n.y < 40 || n.x > WORLD_W - 40 || n.y > WORLD_H - 40) continue;
+    if (n.x < cam.x - 30 || n.x > cam.x + VW + 30 || n.y < cam.y - 30 || n.y > cam.y + VH + 100) continue;
     const d = Math.hypot(n.x - S.x, n.y - S.y);
     if (n.named && d < 170) {
       ctx.font = 'bold 13px "Comic Neue", sans-serif';
@@ -1853,6 +1864,7 @@ function render(t) {
     }
     ctx.globalCompositeOperation = 'source-over';
   }
+  ctx.restore();
 }
 
 // ── Main loop ────────────────────────────────────────────────

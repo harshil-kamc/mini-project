@@ -13,7 +13,7 @@ const KENNEY_FILES = [
   'tile_grass', 'tile_grass_dots', 'tile_grass_flowers', 'tile_pave', 'tile_pave_dots', 'tile_pave_b',
   'side_sedan', 'side_sedan_blue', 'side_taxi', 'side_bus_school', 'side_bus', 'side_scooter', 'side_cycle', 'side_van_small',
   'side_suv', 'side_rounded_red', 'side_rounded_yellow', 'side_rounded_green', 'side_police', 'side_ambulance', 'side_station',
-  'prop_light', 'modern_city', 'tiny_town',
+  'prop_light', 'prop_light_double', 'modern_city', 'tiny_town',
   '../itch/rocks', '../itch/doors', '../itch/fruit',
   // (vehicles are hi-res vector art now: js/vehicle_art.js)
 ];
@@ -92,12 +92,27 @@ function paintPixelPavement(g, p, rnd) {
 
 // ── Street lamps (pixel lamp post; its lamp head hangs to the right) ──
 const LAMP_SCALE = 3;
-const lampHead = (l) => ({ x: l.x + 2.5 * LAMP_SCALE, y: l.y - 26 * LAMP_SCALE });
+const lampHead = (l, im, scale = LAMP_SCALE, double = false) => {
+  if (double) {
+    const top = l.y + 1 - im.naturalHeight * scale;
+    return [
+      { x: l.x - 4.5 * scale, y: top + 4.8 * scale },
+      { x: l.x + 4.5 * scale, y: top + 4.8 * scale },
+    ];
+  }
+  return [{ x: l.x + 2.5 * scale, y: l.y - 26 * scale }];
+};
 function drawPixelLamp(g, l, dark) {
-  const im = kimg('prop_light'); if (!im) return false;
+  const im = kimg('prop_light'); const dbl = kimg('prop_light_double');
+  const useDouble = !!dbl && (l.double || l.side === 'T' || l.side === 'B');
+  const img = useDouble ? dbl : im;
+  if (!img) return false;
   g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(l.x + 3, l.y, 9, 3, 0, 0, 7); g.fill();
-  drawPixelSprite(g, im, l.x, l.y + 1, LAMP_SCALE);
-  if (dark > 0.25) { const h = lampHead(l); g.fillStyle = '#fff3b0'; g.beginPath(); g.arc(h.x, h.y + 4, 5, 0, 7); g.fill(); }
+  drawPixelSprite(g, img, l.x, l.y + 1, LAMP_SCALE);
+  if (dark > 0.25) {
+    g.fillStyle = '#fff3b0';
+    for (const h of lampHead(l, img, LAMP_SCALE, useDouble)) { g.beginPath(); g.arc(h.x, h.y + 4, 5, 0, 7); g.fill(); }
+  }
   return true;
 }
 
@@ -498,6 +513,22 @@ function attachToRoads(G, p, width = 64, allowedRoads = null) {
   if (q !== null && q !== pn) G.link(pn, q, width, false);
   return pn;
 }
+function gateRoadEntries(G, gate, allowedRoads) {
+  const width = gate.width || 400, y = gate.inside.y;
+  const roads = ROADS.filter(r => r.h > r.w && r.h >= 500 && y >= r.y && y <= r.y + r.h &&
+    Math.abs(r.x + r.w / 2 - gate.x) >= width * 0.15 && Math.abs(r.x + r.w / 2 - gate.x) <= width * 0.48);
+  const entries = [];
+  for (const sign of [-1, 1]) {
+    const road = roads.filter(r => Math.sign(r.x + r.w / 2 - gate.x) === sign)
+      .sort((a, b) => Math.abs(a.x + a.w / 2 - gate.x) - Math.abs(b.x + b.w / 2 - gate.x))[0];
+    if (!road) continue;
+    const roadNodes = new Set(G.nodes.map((n, i) => n.x >= road.x - 1 && n.x <= road.x + road.w + 1 &&
+      n.y >= road.y - 1 && n.y <= road.y + road.h + 1 && allowedRoads.has(i) ? i : -1).filter(i => i >= 0));
+    const node = splitRoadAt(G, { x: road.x + road.w / 2, y }, 0, Infinity, roadNodes);
+    if (node !== null) entries.push({ node, side: sign < 0 ? 'left' : 'right' });
+  }
+  return entries;
+}
 function roadComponentFromAccess(G, access) {
   const seen = new Set(), queue = [], edges = G.nodes[access].e;
   for (const e of edges) {
@@ -677,6 +708,14 @@ function makeVehicle(kind, opt) {
     : VehicleArt.CAR_PAINTS[(Math.random() * VehicleArt.CAR_PAINTS.length) | 0];
   const sz = VehicleArt.size(v.model); v.L = sz.L; v.W = sz.W;
   v.spec = VSPEC[v.model === 'truck' ? 'truck' : kind] || VSPEC.car;
+  if (v.gate) {
+    const entries = v.gate.entries;
+    if (entries && entries.length) {
+      const direction = v.highwayEntry && v.highwayEntry.direction;
+      const index = Number.isFinite(direction) ? (direction > 0 ? 0 : entries.length - 1) : v.id % entries.length;
+      v.gateNode = entries[index].node;
+    } else v.gateNode = v.gate.nOut;
+  }
   TRAFFIC.cars.push(v);
   return v;
 }
@@ -733,12 +772,20 @@ function buildTraffic() {
   const G = TRAFFIC.graph = buildRoadGraph();
   for (const p of TRAFFIC.plans) p.node = attachToRoads(G, p.entry, 110);
   TRAFFIC.nLot = TRAFFIC.plan.node;
-  for (const gt of [M, B]) {
-    const connectedRoads = roadComponentFromAccess(G, TRAFFIC.nLot);
-    const i = attachToRoads(G, gt.inside, 120, connectedRoads);
-    const o = G.node(gt.outside.x, gt.outside.y);
+  const connectedRoads = roadComponentFromAccess(G, TRAFFIC.nLot);
+  M.entries = M.freePosition && M.horiz && M.side === 'S' ? gateRoadEntries(G, M, connectedRoads) : [];
+  if (M.entries.length) M.nOut = M.entries[0].node;
+  else if (!(M.freePosition && M.horiz && M.side === 'S')) {
+    const i = attachToRoads(G, M.inside, 120, connectedRoads);
+    const o = G.node(M.outside.x, M.outside.y);
     G.link(o, i, 120, false);
-    gt.nOut = o;
+    M.nOut = o;
+  }
+  {
+    const i = attachToRoads(G, B.inside, 120, connectedRoads);
+    const o = G.node(B.outside.x, B.outside.y);
+    G.link(o, i, 120, false);
+    B.nOut = o;
   }
   TRAFFIC.busStops = findBusStops(G, 50);
   { const cb = BUILDINGS.find(b => /canteen/i.test(b.name || '') || b.id === 'canteen'); const d = cb && doorInfo(cb);
@@ -774,7 +821,7 @@ function buildTraffic() {
     makeVehicle('car', { state: 'parked', static: true, bay, x: bay.cx, y: bay.cy, ang: bay.ang, model: i ? 'suv' : 'sedan' });
   }
   // staff cars
-  const cars = [['librarian', 7, 40, back, 22, 10], ['prof', 8, 10, main, 18, 0]];
+  const cars = [['librarian', 7, 40, back, 17, 45], ['prof', 8, 10, main, 18, 0]];
   ['staff0', 'staff1', 'staff2', 'staff3'].forEach((k, i) => cars.push([k, 7, 50 + i * 15, i % 2 ? back : main, 17, 10 + i * 10]));
   for (const [k, ah, am, gate, dh, dm] of cars) {
     const n = id(k); if (!n || (sunday && k !== 'librarian')) continue;
@@ -825,8 +872,10 @@ function assignBusStops(v) {
   if (!stops.length || !v.gate) return;
   const plan = v.bay && v.bay.plan || T.plan, lotNode = plan.node;
   T.busRoutes = T.busRoutes || new Map();
-  const key = `${v.gate.nOut}:${lotNode}`;
-  if (!T.busRoutes.has(key)) T.busRoutes.set(key, planBusRoute(T.graph, v.gate.nOut, stops, lotNode, Math.max(50, v.W + 2)));
+  const start = v.gateNode ?? v.gate.nOut;
+  if (start == null) return;
+  const key = `${start}:${lotNode}`;
+  if (!T.busRoutes.has(key)) T.busRoutes.set(key, planBusRoute(T.graph, start, stops, lotNode, Math.max(50, v.W + 2)));
   v.busRoute = T.busRoutes.get(key);
   if (!v.busRoute) return;
   const h = v.arriveAt / 60 + 0.25, hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -849,11 +898,15 @@ function arrivalPath(v) {
   const T = TRAFFIC, plan = v.bay && v.bay.plan || T.plan, Ln = plan.lines;
   if (v.delivery) return v.busRoute ? busRoadPath(v) : null;   // there and straight back out of the gate
   if (v.kind === 'bus' && !v.bay) {
-    const inbound = (v.busRoute && busRoadPath(v)) || roadPath(T.graph, v.gate.nOut, plan.node, v.W + 2, v.W / 2);
-    const outbound = roadPath(T.graph, plan.node, v.gate.nOut, v.W + 2, v.W / 2);
+    const gateNode = v.gateNode ?? v.gate.nOut;
+    if (gateNode == null) return null;
+    const inbound = (v.busRoute && busRoadPath(v)) || roadPath(T.graph, gateNode, plan.node, v.W + 2, v.W / 2);
+    const outbound = roadPath(T.graph, plan.node, gateNode, v.W + 2, v.W / 2);
     return inbound && outbound ? [...inbound.slice(0, -1), ...outbound.slice(1)] : null;
   }
-  const road = (v.busRoute && busRoadPath(v)) || roadPath(T.graph, v.gate.nOut, plan.node, v.W + 2, v.W / 2); if (!road) return null;
+  const gateNode = v.gateNode ?? v.gate.nOut;
+  if (gateNode == null) return null;
+  const road = (v.busRoute && busRoadPath(v)) || roadPath(T.graph, gateNode, plan.node, v.W + 2, v.W / 2); if (!road) return null;
   const pts = road.slice(0, -1).map(p => ({ ...p }));
   const lot = Ln.loop.map((p, i) => ({ ...p, slow: i < 2, mid: i >= 2 }));   // crawl through the entrance, brisk up the aisle
   let path;
@@ -882,7 +935,8 @@ function exitPath(v, fromV, plan = v.bay && v.bay.plan || TRAFFIC.plan) {
   const T = TRAFFIC, Ln = plan.lines;
   const lane = [];
   for (let s = fromV - 80; s > 60; s -= 160) lane.push({ ...Ln.outAt(s), mid: true });
-  const road = roadPath(T.graph, plan.node, v.gate.nOut, v.W + 2, v.W / 2) || [];
+  const gateNode = v.gateNode ?? v.gate.nOut;
+  const road = gateNode == null ? [] : roadPath(T.graph, plan.node, gateNode, v.W + 2, v.W / 2) || [];
   return [...lane, ...Ln.exit.map(p => ({ ...p, slow: true })), ...road.slice(1)];
 }
 function departurePath(v) {
