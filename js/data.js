@@ -85,6 +85,7 @@ const ZONES = {
   ground: { x: 380, y: 600, w: 1000, h: 850 },
   audiFront: { x: 420, y: 1635, w: 70, h: 295 },
   garden: { x: 100, y: 1730, w: 260, h: 260 },
+  backGate: { x: 0, y: 560, w: 140, h: 160 },
 };
 
 // ── Items (9-slot backpack) ──────────────────────────────────
@@ -116,7 +117,8 @@ const CHARS = {
   coach:     { sprite: 7, name: 'Coach Mahesh',  role: 'Physical Director',      skin: '#7a4a24', hair: '#222',    hairStyle: 'cap',   shirt: '#2a9d8f', pants: '#1d3557', mustache: true, cap: '#e63946' },
   librarian: { sprite: 1, name: 'Mr. Sharma',    role: 'Librarian',              skin: '#c48a5c', hair: '#aaa',    hairStyle: 'bald',  shirt: '#6c757d', pants: '#343a40', glasses: true },
   anna:      { sprite: 3, name: 'Canteen Anna',  role: 'Runs the canteen',       skin: '#8a5a33', hair: '#111',    hairStyle: 'short', shirt: '#ffffff', pants: '#555', mustache: true, apron: true },
-  guard:     { sprite: 2, name: 'Security',      role: 'Main gate',              skin: '#7d4f2a', hair: '#111',    hairStyle: 'cap',   shirt: '#4a5a7a', pants: '#2c3550', mustache: true, cap: '#2c3550' },
+  guard:     { sprite: 2, name: 'Security',      role: 'Main gate',              skin: '#7d4f2a', hair: '#111',    hairStyle: 'cap',   shirt: '#4a5a7a', pants: '#2c3550', mustache: true, cap: '#2c3550', guardSprite: true },
+  guard2:    { sprite: 2, name: 'Security',      role: 'Back gate',              skin: '#7d4f2a', hair: '#111',    hairStyle: 'cap',   shirt: '#4a5a7a', pants: '#2c3550', mustache: true, cap: '#2c3550', guardSprite: true },
 };
 
 // Where each named NPC hangs out by hour (null = gone home).
@@ -128,6 +130,8 @@ const NPC_SCHED = {
   prof:      h => h < 8.5 ? null : h < 12 ? 'blockFront' : h < 16 ? 'labsFront' : h < 18 ? 'adminFront' : null,
   coach:     h => h < 7.5 || h >= 17.5 ? null : 'ground',
   librarian: h => h < 8 || h >= 22 ? null : 'libraryFront',
+
+  guard2:    h => 'backGate',
   anna:      h => h < 7 || h >= 21.5 ? null : 'canteenFront',
   guard:     () => 'gate',
 };

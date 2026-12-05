@@ -42,7 +42,9 @@ const MAP_IMAGES = MAP_EXTRAS.mapImages || [];
   // Parked vehicles are no longer painted on: they drive in and out (see the commute system in kenney_art.js).
   const m = snapshotMap();
   // street lights stand on the footpath next to their road, leaning over it (positions saved in the editor are kept, just moved off the asphalt)
-  LAMPS.push(...(MAP_EXTRAS.lamps || autoLamps(m)).map(l => seatLamp(l, ROADS, BUILDINGS)).filter(Boolean));
+  // Use editor-placed lamp positions exactly when provided.
+  const lampSrc = (MAP_EXTRAS.lamps && MAP_EXTRAS.lamps.length) ? MAP_EXTRAS.lamps : autoLamps(m);
+  LAMPS.push(...lampSrc.map(l => ({ x:+l.x||0, y:+l.y||0, side:l.side||null, double:!!l.double })).filter(l=>l.x||l.y));
   TREES.push(...(MAP_EXTRAS.trees || autoTrees(m)));
   BENCHES.push(...(MAP_EXTRAS.benches || autoBenches(m)));
   BINS.push(...(MAP_EXTRAS.bins || autoBins(m)));
@@ -488,7 +490,41 @@ function drawPlayerSprite(g, x, y, dir, phase, moving) {
   g.drawImage(im, x - P.cw * k / 2, y - P.ch * k + 2, P.cw * k, P.ch * k);
 }
 
+const GUARD_SPRITE = new Image(); GUARD_SPRITE.src = 'assets/security_guard.png';
+function drawGuardSprite(g, x, y, dir, phase, moving) {
+  const bob = moving ? Math.abs(Math.sin(phase)) * 1.5 : 0;
+  g.save(); g.translate(x, y);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(0,0,16,5,0,0,7); g.fill();
+  g.translate(0,-bob);
+  const h=58, w=h*(GUARD_SPRITE.naturalWidth||1280)/(GUARD_SPRITE.naturalHeight||714);
+  if (GUARD_SPRITE.complete && GUARD_SPRITE.naturalWidth) {
+    if (dir==='left') { g.scale(-1,1); g.drawImage(GUARD_SPRITE, -w/2, -h, w, h); }
+    else g.drawImage(GUARD_SPRITE, -w/2, -h, w, h);
+  } else {
+    g.fillStyle='#4a5a7a'; g.fillRect(-10,-48,20,42);
+  }
+  g.restore();
+}
+function medianRadius(m){ return Math.max(0, Math.min(+m.radius||0, Math.min(m.w,m.h)/2)); }
+function medianPath(g,m){
+  const r=medianRadius(m);
+  if(typeof roundRect==='function') roundRect(g,m.x,m.y,m.w,m.h,r);
+  else { g.beginPath(); g.rect(m.x,m.y,m.w,m.h); g.closePath(); }
+}
+function drawMedians(g){
+  for(const m of (typeof MEDIANS!=='undefined'?MEDIANS:[])){
+    g.save();
+    medianPath(g,m); g.fillStyle='#4e8f43'; g.fill();
+    g.clip();
+    g.fillStyle='rgba(255,255,255,0.05)';
+    for(let y=m.y; y<m.y+m.h; y+=18){ g.fillRect(m.x, y, m.w, 8); }
+    g.restore();
+    medianPath(g,m); g.strokeStyle='#d8e8c8'; g.lineWidth=3; g.stroke();
+    medianPath(g,m); g.strokeStyle='rgba(0,0,0,0.12)'; g.lineWidth=1; g.stroke();
+  }
+}
 function drawChar(g, x, y, L, dir, phase, moving) {
+  if (L && L.guardSprite && GUARD_SPRITE.complete && GUARD_SPRITE.naturalWidth) return drawGuardSprite(g,x,y,dir,phase,moving);
   if (L.sprite === 0 && PLAYER_SPRITE.ready) return drawPlayerSprite(g, x, y, dir, phase, moving);
   if (L.sprite != null && SPRITE.ready) return drawSprite(g, x, y, L, dir, phase, moving);
   const sw = moving ? Math.sin(phase) * 4 : 0;

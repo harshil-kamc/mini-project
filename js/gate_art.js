@@ -1,7 +1,7 @@
 'use strict';
 // ─────────────────────────────────────────────────────────────
 //  The main front gate uses its supplied image. Side and back gates remain
-//  canvas-drawn. Shared by the game (art.js) and the Map Editor.
+//  image-based too (back gate uses open/closed PNGs). Shared by game/editor.
 // ─────────────────────────────────────────────────────────────
 const GATE_PAL = {
   ink: '#1b1b1b', dark: '#4f5560', darkHi: '#666c78', darkLo: '#3c4049', cap: '#ece8e0', capLo: '#c9c4ba',
@@ -56,51 +56,46 @@ function drawGateSide(g, gi, alpha = 1) {
 }
 
 // Back gate: two brick pillars with cream caps, a grille slid open against the wall and a small "BACK GATE" sign.
+const BACK_GATE_OPEN_IMG = new Image(); BACK_GATE_OPEN_IMG.src = 'assets/back_gate_open.png';
+const BACK_GATE_CLOSED_IMG = new Image(); BACK_GATE_CLOSED_IMG.src = 'assets/back_gate_closed.png';
 function drawBackGate(g, bi, alpha = 1) {
-  const P = GATE_PAL, [p1, p2] = bi.pillars, HGT = 70;
-  g.save(); g.globalAlpha *= alpha; g.lineJoin = 'round'; g.strokeStyle = P.ink; g.lineWidth = 2.5;
-  const pillar = (b) => {
-    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(b.x + 6, b.y + b.h - 4, b.w, 10);
-    g.fillStyle = '#9b3d2c'; g.fillRect(b.x, b.y + b.h - HGT, b.w, HGT); g.strokeRect(b.x, b.y + b.h - HGT, b.w, HGT);
-    g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 1;
-    for (let y = b.y + b.h - HGT + 10; y < b.y + b.h; y += 10) { g.beginPath(); g.moveTo(b.x, y); g.lineTo(b.x + b.w, y); g.stroke(); }
-    g.strokeStyle = P.ink; g.lineWidth = 2.5;
-    g.fillStyle = P.cap; g.fillRect(b.x - 3, b.y - HGT + 2, b.w + 6, b.h); g.strokeRect(b.x - 3, b.y - HGT + 2, b.w + 6, b.h);
-  };
-  if (bi.horiz) {
-    // grille slid open along the wall, to the left of the opening
-    const gy = bi.side === 'N' ? 8 : bi.y - 34, gx0 = p1.x - 150;
-    g.fillStyle = P.grille; g.fillRect(gx0, gy, 140, 26); g.strokeRect(gx0, gy, 140, 26);
-    g.strokeStyle = P.bar; g.lineWidth = 1.2; for (let x = gx0 + 5; x < gx0 + 140; x += 6) { g.beginPath(); g.moveTo(x, gy); g.lineTo(x, gy + 26); g.stroke(); }
-    g.strokeStyle = P.ink; g.lineWidth = 2.5;
-    pillar(p1); pillar(p2);
-    const sx = p1.x + p1.w / 2, sy = p1.y + p1.h - HGT + 18;
-    g.fillStyle = P.sign; g.fillRect(sx - 34, sy, 68, 16); g.strokeRect(sx - 34, sy, 68, 16);
-    g.fillStyle = P.text; g.font = 'bold 10px "Comic Neue", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BACK GATE', sx, sy + 8.5);
-  } else {
-    // grille slid open along the wall, above the opening
-    const gx = bi.side === 'W' ? 8 : bi.x - 30, gy0 = p1.y - 150;
-    g.fillStyle = P.grille; g.fillRect(gx, gy0, 22, 140); g.strokeRect(gx, gy0, 22, 140);
-    g.strokeStyle = P.bar; g.lineWidth = 1.2; for (let y = gy0 + 5; y < gy0 + 140; y += 6) { g.beginPath(); g.moveTo(gx, y); g.lineTo(gx + 22, y); g.stroke(); }
-    g.strokeStyle = P.ink; g.lineWidth = 2.5;
-    pillar(p1); pillar(p2);
-    const sx = p2.x + p2.w / 2 + (bi.side === 'W' ? 34 : -34), sy = p2.y - 30;
-    g.fillStyle = '#5e3c24'; g.fillRect(sx - 2, sy, 4, 34);
-    g.fillStyle = P.sign; g.fillRect(sx - 32, sy - 16, 64, 16); g.strokeRect(sx - 32, sy - 16, 64, 16);
-    g.fillStyle = P.text; g.font = 'bold 10px "Comic Neue", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('BACK GATE', sx, sy - 7.5);
+  const closed = (typeof gateClosedAt === 'function' && typeof S !== 'undefined' && S) ? gateClosedAt(S.min) : false;
+  const img = closed ? BACK_GATE_CLOSED_IMG : BACK_GATE_OPEN_IMG;
+  if (img && img.complete && img.naturalWidth) {
+    const [p1,p2] = bi.pillars || [];
+    const w = Math.max(180, ((p2?.x||0) - (p1?.x||0) + (p2?.w||18)) * 1.8);
+    const h = w * (img.naturalHeight / img.naturalWidth);
+    const cx = bi.x ?? ((p1?.x||0) + ((p2?.x||0)-(p1?.x||0))/2);
+    const baseY = (bi.y ?? (p1?.y||0)) + 18;
+    g.save(); g.globalAlpha *= alpha;
+    g.drawImage(img, cx - w/2, baseY - h, w, h);
+    g.restore();
+    return;
   }
-  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  // fallback minimal marker (no procedural gate drawing)
+  g.save(); g.globalAlpha *= alpha; g.fillStyle='#7a6a58';
+  const [p1,p2]=bi.pillars||[]; if(p1&&p2){ g.fillRect(p1.x,p1.y,Math.max(10,p2.x-p1.x+p2.w),10); }
   g.restore();
 }
 
-// Draw the gate described by gateInfo() in world coordinates.
-function drawGateArt(g, gi, alpha = 1) {
-  if (gi.freePosition) {
-    if (gi.horiz) drawGateFront(g, gi.x, gi.y, gi.width || 400, alpha);
-    else drawGateSide(g, gi, alpha);
-    return;
+function gateClosedAt(min) {
+  return min >= 22 * 60 || min < 5 * 60;
+}
+
+function gateClosedBarrierBoxes(gi) {
+  if (!gi) return [];
+  if (gi.horiz) {
+    const x = gi.freePosition ? gi.at - 210 : gi.at - 210;
+    return [{ x, y: gi.side === 'N' ? gi.y - 8 : gi.y - 24, w: 420, h: 18 }];
   }
-  if (gi.side === 'N') drawGateFront(g, gi.at, 140, gi.width || 400, alpha);
-  else if (gi.side === 'S') drawGateFront(g, gi.at, gi.y - 6, gi.width || 400, alpha);
-  else drawGateSide(g, gi, alpha);
+  const y = gi.freePosition ? gi.y - 210 : gi.at - 210;
+  return [{ x: gi.side === 'W' ? gi.x - 8 : gi.x - 24, y, w: 18, h: 420 }];
+}
+
+function backGateClosedBarrierBoxes(gi) {
+  if (!gi) return [];
+  if (gi.horiz) {
+    return [{ x: gi.at - 85, y: gi.side === 'N' ? gi.y - 8 : gi.y - 24, w: 170, h: 18 }];
+  }
+  return [{ x: gi.side === 'W' ? gi.x - 8 : gi.x - 24, y: gi.at - 85, w: 18, h: 170 }];
 }

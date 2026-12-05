@@ -46,7 +46,15 @@ const SOLIDS = [
   ...CARS.map(c => ({ x: c.x, y: c.y + 10, w: c.w, h: c.h - 10 })),
   ...LAMPS.map(l => ({ x: l.x - 3, y: l.y - 4, w: 6, h: 4 })),
   { x: FOUNTAIN.x - 58, y: FOUNTAIN.y - 24, w: 116, h: 48 },
-  ...MEDIANS,   // the green lawn dividers in the middle of the roads: nobody crosses them
+  ...MEDIANS.flatMap(m => {
+    const r = Math.max(0, Math.min(+m.radius||0, Math.min(m.w,m.h)/2));
+    if (r <= 0) return [m];
+    // rounded collision approximation: core rects + corner keep-outs
+    const out=[{x:m.x+r,y:m.y,w:Math.max(1,m.w-r*2),h:m.h},{x:m.x,y:m.y+r,w:m.w,h:Math.max(1,m.h-r*2)}];
+    const corners=[[m.x+r,m.y+r],[m.x+m.w-r,m.y+r],[m.x+r,m.y+m.h-r],[m.x+m.w-r,m.y+m.h-r]];
+    for(const [cx,cy] of corners) out.push({x:cx-r,y:cy-r,w:r*2,h:r*2,_circle:{cx,cy,r}});
+    return out;
+  }),   // green lawn dividers: rounded corners respected
   ...GATE_IMAGE_SOLIDS,
   ...BACK_GATE_INFO.pillars,
   { x: NOTICE.x - 6, y: NOTICE.y - 6, w: 62, h: 6 },
@@ -54,7 +62,15 @@ const SOLIDS = [
 function blocked(x, y) {
   const l = x - 10, r = x + 10, t = y - 8, b = y;
   if (l < 30 || r > WORLD_W - 30 || t < 30 || b > WORLD_H - 42) return true;
-  for (const s of SOLIDS) if (r > s.x && l < s.x + s.w && b > s.y && t < s.y + s.h) return true;
+  for (const s of SOLIDS) {
+    if (!(r > s.x && l < s.x + s.w && b > s.y && t < s.y + s.h)) continue;
+    if (s._circle) {
+      const c=s._circle; const px=Math.max(l,Math.min(c.cx,r)); const py=Math.max(t,Math.min(c.cy,b));
+      if (Math.hypot(px-c.cx,py-c.cy) <= c.r+0.1) return true;
+      continue;
+    }
+    return true;
+  }
   if (S && gateClosedAt(S.min)) for (const s of gateClosedBarrierBoxes(GATE_INFO)) {
     if (r > s.x && l < s.x + s.w && b > s.y && t < s.y + s.h) return true;
   }
@@ -223,7 +239,7 @@ function randIn(z) {
 }
 function makeNPCs() {
   npcs = [];
-  const KIND = { arjun: 'hostel', ravi: 'hostel', priya: 'day', sana: 'day', prof: 'staff', coach: 'staff', librarian: 'staff', anna: 'staff', guard: 'guard' };
+  const KIND = { arjun: 'hostel', ravi: 'hostel', priya: 'day', sana: 'day', prof: 'staff', coach: 'staff', librarian: 'staff', anna: 'staff', guard: 'guard', guard2: 'guard' };
   for (const id of Object.keys(NPC_SCHED)) {
     npcs.push({ id, name: CHARS[id].name, look: CHARS[id], sched: NPC_SCHED[id], named: true, kind: KIND[id] || 'staff', home: id === 'arjun' ? 'hostel2' : 'hostel' });
   }
@@ -265,7 +281,7 @@ function makeNPCs() {
       sched: (h) => h < 12 ? staffZones[i] : h < 13 ? 'canteenFront' : h < 16 ? staffZones[(i + 2) % 4] : 'adminFront' });
   }
   // Who arrives by vehicle (the rest are hostellers or the gate guard), and where they wait when their timetable is empty.
-  const STAY = { prof: 'adminFront', coach: 'ground', librarian: 'libraryFront', anna: 'canteenFront', priya: 'libraryFront', sana: 'audiFront' };
+  const STAY = { prof: 'adminFront', coach: 'ground', librarian: 'libraryFront', anna: 'canteenFront', priya: 'libraryFront', sana: 'audiFront', guard: 'gate', guard2: 'backGate' };
   for (const n of npcs) {
     if (STAY[n.id] || n.kind === 'day' || /^staff\d/.test(n.id)) { n.commuter = true; n.stayZone = STAY[n.id] || (n.kind === 'staff' ? 'adminFront' : 'quad'); }
     const dayIndex = n.kind === 'day' ? Number(n.id.slice(3)) : -1;
@@ -687,6 +703,8 @@ function updateNPC(n, dt) {
     gx = n.path[0].x; gy = n.path[0].y;
   }
   const dx = gx - n.x, dy = gy - n.y, dg = Math.max(0.001, Math.hypot(dx, dy));
+  if (vehicleAhead(n.x, n.y) || vehicleAhead(n.x + (dx||0)*0.2, n.y + (dy||0)*0.2)) { n.moving=false; n.wait=Math.max(n.wait||0, 0.25); n.bubble = n.bubbleT>0?n.bubble:'!'; n.bubbleT=Math.max(n.bubbleT||0,0.2); return; }
+
   const step = Math.min(sp * dt, dg + 0.5);
   let vx = dx / dg * step, vy = dy / dg * step;
   // Gentle sideways give-way to anyone close in front, so people pass each other instead of walking through.
@@ -697,7 +715,9 @@ function updateNPC(n, dt) {
     if (dd < 900 && dd > 0.01) { const d = Math.sqrt(dd), k = (30 - d) / 30; sx += ox / d * k; sy += oy / d * k; }
   });
   if (sx || sy) { const l = Math.hypot(sx, sy); vx += sx / l * step * 0.45; vy += sy / l * step * 0.45; }
-  const free = (x, y) => !blocked(x, y) && !vehicleBlocks(x, y, n.x, n.y);
+  const nearVehicle = (x,y)=> typeof vehicleBlocks==='function' && vehicleBlocks(x,y,n.x,n.y);
+  const vehicleAhead = (x,y)=>{ if(typeof TRAFFIC==='undefined'||!TRAFFIC.cars) return false; for(const v of TRAFFIC.cars){ if(!v.on||v.alpha<0.2) continue; const d=Math.hypot((v.x+(Math.cos(v.ang||0)*(v.v||0)*0.4)) - x, (v.y+(Math.sin(v.ang||0)*(v.v||0)*0.4)) - y); if(d < (Math.max(v.W||40,v.L||40)/2 + 34)) return true; } return false; };
+  const free = (x, y) => !blocked(x, y) && !nearVehicle(x, y);
   const px = n.x, py = n.y;
   let moved = false;
   if (free(n.x + vx, n.y + vy)) { n.x += vx; n.y += vy; moved = true; }

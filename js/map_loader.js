@@ -22,7 +22,13 @@ const STORY_IDS = ['hostel', 'hostel2', 'canteen', 'audi', 'blockA', 'blockB', '
 
 // Turn a north-up map a quarter turn anticlockwise (the gate view).
 function rotateMap(src) {
-  const m = JSON.parse(JSON.stringify(src)), W = m.world.w, H = m.world.h;
+  const m = JSON.parse(JSON.stringify(src));
+  // dynamic bounds from content
+  let maxX = (m.world&&m.world.w)||1800, maxY=(m.world&&m.world.h)||3700;
+  for (const arr of ['buildings','roads','paths','medians']) for (const o of (m[arr]||[])) { maxX=Math.max(maxX,(o.x||0)+(o.w||0)+120); maxY=Math.max(maxY,(o.y||0)+(o.h||0)+140); }
+  for (const k of ['gate','backGate','fountain','notice']) { const o=m[k]; if(o){ maxX=Math.max(maxX,(o.x||0)+260); maxY=Math.max(maxY,(o.y||0)+260); } }
+  m.world = m.world || {}; m.world.w = Math.max(m.world.w||0, Math.ceil(maxX/20)*20); m.world.h = Math.max(m.world.h||0, Math.ceil(maxY/20)*20);
+  const W = m.world.w, H = m.world.h;
   const R = (r) => ({ ...r, x: r.y, y: W - r.x - r.w, w: r.h, h: r.w });
   const P = (p) => ({ ...p, x: p.y, y: W - p.x });
   const SIDE = { N: 'W', W: 'S', S: 'E', E: 'N' };
@@ -60,19 +66,7 @@ function addLibraryParking(m) {
   m.layoutVersion = LAYOUT_VERSION;
   return m;
 }
-function removeGateFootpath(m) {
-  const gate = m.gate;
-  if (!gate || gate.free !== true || gate.side !== 'S' || !Array.isArray(m.paths)) return m;
-  const highway = (m.roads || []).filter(r => r.w >= r.h && gate.x >= r.x && gate.x <= r.x + r.w)
-    .sort((a, b) => Math.abs(a.y - gate.y) - Math.abs(b.y - gate.y))[0];
-  if (!highway) return m;
-  m.paths = m.paths.filter(p => {
-    const crossesGate = p.x <= gate.x && p.x + p.w >= gate.x;
-    const nearRoadside = Math.abs((p.y + p.h / 2) - (highway.y - 11)) < 35;
-    return !(crossesGate && p.w > p.h * 10 && nearRoadside);
-  });
-  return m;
-}
+function removeGateFootpath(m) { return m; } // front entrance footpath removed; keep map normal
 function addGateRoadAccess(m) {
   const gate = m.gate;
   if (!gate || gate.free !== true || gate.side !== 'S' || !Array.isArray(m.roads)) { m.layoutVersion = LAYOUT_VERSION; return m; }
@@ -155,6 +149,10 @@ function applyMap(m) {
   if (!m) return;
   try {
     if (m.world && m.world.w > 0 && m.world.h > 0) { WORLD_W = Math.round(m.world.w); WORLD_H = Math.round(m.world.h); }
+    const maxX = Math.max(WORLD_W, ...(m.buildings||[]).map(b=>(b.x||0)+(b.w||0)+80), ...(m.roads||[]).map(r=>(r.x||0)+(r.w||0)+80), ...((m.paths||[]).map(p=>(p.x||0)+(p.w||0)+80)), ...((m.medians||[]).map(d=>(d.x||0)+(d.w||0)+80)), ((m.gate&&m.gate.x)||0)+300, ((m.backGate&&m.backGate.x)||0)+300);
+    const maxY = Math.max(WORLD_H, ...(m.buildings||[]).map(b=>(b.y||0)+(b.h||0)+120), ...(m.roads||[]).map(r=>(r.y||0)+(r.h||0)+120), ...((m.paths||[]).map(p=>(p.y||0)+(p.h||0)+120)), ...((m.medians||[]).map(d=>(d.y||0)+(d.h||0)+120)), ((m.gate&&m.gate.y)||0)+300, ((m.backGate&&m.backGate.y)||0)+300);
+    WORLD_W = Math.max(WORLD_W, Math.ceil(maxX/20)*20);
+    WORLD_H = Math.max(WORLD_H, Math.ceil(maxY/20)*20);
     const fill = (arr, src) => { if (Array.isArray(src)) { arr.length = 0; for (const o of src) arr.push(o); } };
     fill(BUILDINGS, m.buildings); fill(ROADS, m.roads); fill(PATHS, m.paths); fill(MEDIANS, m.medians);
     const merge = (o, src) => { if (src) Object.assign(o, src); };

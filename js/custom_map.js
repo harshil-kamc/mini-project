@@ -2,8 +2,8 @@
 // Put this file in the game's js/ folder (replace the old custom_map.js) to make it the default map.
 window.CUSTOM_MAP = {
  "world": {
-  "w": 1800,
-  "h": 3700
+  "w": 1920,
+  "h": 3840
  },
  "buildings": [
   {
@@ -11,7 +11,7 @@ window.CUSTOM_MAP = {
    "name": "Girls Hostel",
    "x": 40,
    "y": 2790,
-   "w": 500,
+   "w": 480,
    "h": 400,
    "roof": 341,
    "wall": "#e9c46a",
@@ -89,9 +89,9 @@ window.CUSTOM_MAP = {
    "name": "Mech block",
    "x": 920,
    "y": 1720,
-   "w": 390,
+   "w": 370,
    "h": 390,
-   "roof": 337,
+   "roof": 320,
    "wall": "#edf2f4",
    "roofC": "#457b9d",
    "floors": 2,
@@ -215,13 +215,13 @@ window.CUSTOM_MAP = {
    "x": 538,
    "y": 824,
    "w": 118,
-   "h": 2386
+   "h": 2414.622424419679
   },
   {
-   "x": 795,
-   "y": 680,
-   "w": 119,
-   "h": 2510
+   "x": 785,
+   "y": 658,
+   "w": 129,
+   "h": 2580.622424419679
   },
   {
    "x": 1305,
@@ -231,9 +231,9 @@ window.CUSTOM_MAP = {
   },
   {
    "x": 0,
-   "y": 530,
+   "y": 520,
    "w": 1390,
-   "h": 138
+   "h": 148
   },
   {
    "x": 30,
@@ -304,31 +304,32 @@ window.CUSTOM_MAP = {
    "radius": 65
   },
   {
-   "x": 660,
+   "x": 781,
    "y": 2140,
-   "w": 130,
+   "w": 9,
    "h": 530,
-   "radius": 65
+   "radius": 0
+  },
+  {
+   "x": 781,
+   "y": 2720,
+   "w": 9,
+   "h": 220,
+   "radius": 0
+  },
+  {
+   "x": 670,
+   "y": 2140,
+   "w": 110,
+   "h": 530,
+   "radius": 55
   },
   {
    "x": 670,
    "y": 2720,
    "w": 120,
-   "h": 260,
-   "radius": 60
-  },
-  {
-   "x": 660,
-   "y": 2940,
-   "w": 140,
-   "h": 170
-  },
-  {
-   "x": 670,
-   "y": 3100,
-   "w": 110,
-   "h": 90,
-   "radius": 0
+   "h": 490,
+   "radius": 55
   }
  ],
  "areas": {
@@ -345,10 +346,10 @@ window.CUSTOM_MAP = {
    "h": 210
   },
   "parking": {
-   "x": 30,
-   "y": 30,
-   "w": 270,
-   "h": 490
+   "x": 0,
+   "y": 0,
+   "w": 350,
+   "h": 520
   },
   "parking2": {
    "x": 30,
@@ -365,8 +366,8 @@ window.CUSTOM_MAP = {
  },
  "zones": {
   "gate": {
-   "x": 616,
-   "y": 3115,
+   "x": 613,
+   "y": 3095.25,
    "w": 230,
    "h": 90
   },
@@ -435,14 +436,20 @@ window.CUSTOM_MAP = {
    "y": 2830,
    "w": 260,
    "h": 260
+  },
+  "backGate": {
+   "x": 10,
+   "y": 600,
+   "w": 140,
+   "h": 160
   }
  },
  "gate": {
-  "x": 731.2447734170162,
-  "y": 3215.055198266736,
+  "x": 728.4313842133681,
+  "y": 3208.622424419679,
   "side": "S",
   "free": true,
-  "width": 440
+  "width": 550
  },
  "fountain": {
   "x": 270,
@@ -1061,6 +1068,6 @@ window.CUSTOM_MAP = {
   "x": 0,
   "y": 640
  },
- "layoutVersion": 6,
- "savedAt": 1795192902776
+ "layoutVersion": 11,
+ "savedAt": 1795276889338
 };

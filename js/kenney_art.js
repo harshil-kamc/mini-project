@@ -199,13 +199,9 @@ function fillTiles(g, r, sheet, ids) {
   g.save(); g.imageSmoothingEnabled = false; g.fillStyle = p; g.fillRect(r.x, r.y, r.w, r.h); g.restore();
   return true;
 }
-// Footpaths along every road, asphalt, white lane markings and zebra crossings where roads meet.
+// Roads: asphalt, lane markings and zebra crossings (no footpath strip beside front entrance).
 function paintTileRoads(g) {
   if (!kimg('modern_city')) return false;
-  const K = 18;   // footpath width
-  for (const r of ROADS) fillTiles(g, { x: r.x - K, y: r.y - K, w: r.w + 2 * K, h: r.h + 2 * K }, 'modern_city', MC.paveGrey);
-  g.strokeStyle = 'rgba(60,64,72,0.55)'; g.lineWidth = 2;
-  for (const r of ROADS) g.strokeRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);   // kerb
   for (const r of ROADS) fillTiles(g, r, 'modern_city', MC.asphalt);
   // centre lines: white dashes on wide roads, edge lines on narrow ones
   g.fillStyle = 'rgba(240,240,240,0.9)';
@@ -423,11 +419,21 @@ const TRAFFIC = { cars: [], plan: null, plans: [], bays: { car: [], bus: [] }, d
 const tmin = (h, m = 0) => h * 60 + m;
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const MEDIAN_CLEARANCE = 38;
+function pointInMedian(x,y,pad=0){
+  for(const m of (typeof MEDIANS!=='undefined'?MEDIANS:[])){
+    const r=Math.max(0,Math.min(+m.radius||0,Math.min(m.w,m.h)/2));
+    if(r<=0){ if(x>m.x-pad&&x<m.x+m.w+pad&&y>m.y-pad&&y<m.y+m.h+pad) return true; continue; }
+    const ix = x < m.x+r ? m.x+r : (x > m.x+m.w-r ? m.x+m.w-r : x);
+    const iy = y < m.y+r ? m.y+r : (y > m.y+m.h-r ? m.y+m.h-r : y);
+    if(Math.hypot(x-ix,y-iy) <= r+pad) return true;
+  }
+  return false;
+}
 function segmentHitsMedian(ax, ay, bx, by, pad = 0) {
   const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 8));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps, x = ax + (bx - ax) * t, y = ay + (by - ay) * t;
-    if (MEDIANS.some(m => x > m.x - pad && x < m.x + m.w + pad && y > m.y - pad && y < m.y + m.h + pad)) return true;
+    if (typeof pointInMedian==='function' ? pointInMedian(x,y,pad) : MEDIANS.some(m => x > m.x - pad && x < m.x + m.w + pad && y > m.y - pad && y < m.y + m.h + pad)) return true;
   }
   return false;
 }
@@ -1074,7 +1080,24 @@ function vehicleBlocks(x, y, fx, fy) {
 function poseBlocked(v, x, y, ang, people) {
   if (!vehicleOnPavedSurface(v, x, y, ang)) return { offroad: true };
   for (const m of MEDIANS) {
-    if (obbOverlap(x, y, ang, v.L / 2, v.W / 2, m.x + m.w / 2, m.y + m.h / 2, 0, m.w / 2, m.h / 2)) return { median: m };
+    const r=Math.max(0,Math.min(+m.radius||0,Math.min(m.w,m.h)/2));
+    if(r<=0){ if (obbOverlap(x, y, ang, v.L / 2, v.W / 2, m.x + m.w / 2, m.y + m.h / 2, 0, m.w / 2, m.h / 2)) return { median: m }; continue; }
+    const hw=v.L/2, hh=v.W/2; const cos=Math.cos(ang), sin=Math.sin(ang);
+    const corners=[[ -hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]];
+    let hit=false;
+    for(const [cx0,cy0] of corners){
+      const px=x+cx0*cos-cy0*sin, py=y+cx0*sin+cy0*cos;
+      const ix = px < m.x+r ? m.x+r : (px > m.x+m.w-r ? m.x+m.w-r : px);
+      const iy = py < m.y+r ? m.y+r : (py > m.y+m.h-r ? m.y+m.h-r : py);
+      if(Math.hypot(px-ix,py-iy) <= 1.5){ hit=true; break; }
+    }
+    if(!hit){
+      // also center check
+      const ix = x < m.x+r ? m.x+r : (x > m.x+m.w-r ? m.x+m.w-r : x);
+      const iy = y < m.y+r ? m.y+r : (y > m.y+m.h-r ? m.y+m.h-r : y);
+      if(Math.hypot(x-ix,y-iy) <= Math.max(hw,hh)*0.4) hit=true;
+    }
+    if(hit) return { median: m };
   }
   for (const o of TRAFFIC.cars) {
     if (o === v || !o.on || o.state === 'gone' || o.alpha <= 0) continue;
