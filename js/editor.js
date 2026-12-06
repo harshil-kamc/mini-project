@@ -531,7 +531,7 @@ function draw() {
     const t = `${label(sel)}  ${Math.round(b.w)}×${Math.round(b.h)}`; const tw = g.measureText(t).width + 10;
     g.fillStyle = '#ff006e'; g.fillRect(lx, ly - 20, tw, 18); g.fillStyle = '#fff'; g.fillText(t, lx + 5, ly - 4);
   }
-  drawWorldResizeHandles();
+  if (resizeMapMode) drawWorldResizeHandles();
 }
 function handles(b, item = sel) {
   const [x, y] = toScreen(b.x, b.y), w = b.w * view.s, h = b.h * view.s;
@@ -637,6 +637,7 @@ function hit(wx, wy) {
 // ── Mouse ────────────────────────────────────────────────────
 let drag = null;
 let drawRoute = null;        // { index, anchor, last, moved } while drawing a vehicle route
+let resizeMapMode = false;
 function finishRouteDrawing(commitIt=false) {
   if (!drawRoute) return;
   const r = M.vehicleRoutes[drawRoute.index];
@@ -690,7 +691,7 @@ cv.addEventListener('mousedown', (e) => {
     const b = (sel.type === 'vehicleRoute') ? routeBounds(o) : o;
     drag = { kind: 'move', wx, wy, sx, sy, ox: b.x, oy: b.y, moved: false };
   } else {
-    const worldHandle = hitWorldResizeHandle(sx, sy);
+    const worldHandle = resizeMapMode ? hitWorldResizeHandle(sx, sy) : null;
     if (worldHandle) { drag = { kind: 'world-resize', edge: worldHandle.edge, sx, sy, applied: 0, moved: false }; return; }
     sel = null; renderPanel();
     drag = { kind: 'pan', sx, sy, vx: view.x, vy: view.y };
@@ -702,7 +703,7 @@ window.addEventListener('mousemove', (e) => {
   $('#coords').textContent = `x ${Math.round(wx)}  y ${Math.round(wy)}  ·  zoom ${Math.round(view.s * 100)}%`;
   if (!drag) {
     let cur = refMode ? 'move' : (drawRoute ? 'crosshair' : 'default');
-    const wh = !refMode && !drawRoute && hitWorldResizeHandle(sx, sy);
+    const wh = resizeMapMode && !refMode && !drawRoute && hitWorldResizeHandle(sx, sy);
     if (wh) cur = wh.edge === 'n' || wh.edge === 's' ? 'ns-resize' : 'ew-resize';
     if (!refMode && !drawRoute && sel && resizable(sel)) { const b = box(sel); const hs = b ? handles(b, sel) : []; const h = hs.find(h => Math.abs(h.sx - sx) <= 7 && Math.abs(h.sy - sy) <= 7); if (h) cur = CURSORS[h.k]; }
     const dh = !refMode && doorHandle(); if (dh && Math.hypot(dh.sx - sx, dh.sy - sy) <= 13) cur = 'grab';
@@ -1243,6 +1244,10 @@ function initControls() {
   $('#world-w').value = M.world.w; $('#world-h').value = M.world.h;
   const ws = () => { const w = +$('#world-w').value, h = +$('#world-h').value; if (w >= 1200 && h >= 900) { M.world.w = w; M.world.h = h; commit('Map size changed'); } };
   $('#world-w').onchange = ws; $('#world-h').onchange = ws;
+  const resizeBtn = $('#b-resize-map');
+  const syncResizeBtn = () => { if (resizeBtn) { resizeBtn.textContent = resizeMapMode ? 'Resize map edges: On' : 'Resize map edges: Off'; resizeBtn.classList.toggle('primary', resizeMapMode); } };
+  if (resizeBtn) resizeBtn.onclick = () => { resizeMapMode = !resizeMapMode; if (!resizeMapMode) status('Map edge resizing disabled.'); else { sel = null; renderPanel(); status('Map resize mode: drag yellow edge handles. Click button again to disable.'); } syncResizeBtn(); draw(); };
+  syncResizeBtn();
   // reference picture
   $('#ref-file').onchange = (e) => {
     const f = e.target.files[0]; if (!f) return;
