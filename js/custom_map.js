@@ -25,10 +25,10 @@ window.CUSTOM_MAP = {
    "id": "hostel2",
    "name": "Boy Hostel",
    "x": 1330,
-   "y": 3140,
+   "y": 3160,
    "w": 440,
-   "h": 400,
-   "roof": 329,
+   "h": 380,
+   "roof": 313,
    "wall": "#e7b98f",
    "roofC": "#7a3b2e",
    "floors": 3,
@@ -55,11 +55,11 @@ window.CUSTOM_MAP = {
   {
    "id": "audi",
    "name": "ECE",
-   "x": 920,
+   "x": 980,
    "y": 1330,
-   "w": 380,
+   "w": 320,
    "h": 295,
-   "roof": 328,
+   "roof": 276,
    "wall": "#d8e2dc",
    "roofC": "#6d597a",
    "floors": 1,
@@ -71,11 +71,11 @@ window.CUSTOM_MAP = {
   {
    "id": "blockA",
    "name": "CSE Block",
-   "x": 920,
+   "x": 980,
    "y": 1680,
-   "w": 380,
+   "w": 320,
    "h": 340,
-   "roof": 304,
+   "roof": 256,
    "wall": "#f2e8cf",
    "roofC": "#bc4749",
    "floors": 2,
@@ -87,11 +87,11 @@ window.CUSTOM_MAP = {
   {
    "id": "blockB",
    "name": "Mech block",
-   "x": 920,
+   "x": 990,
    "y": 2070,
-   "w": 370,
+   "w": 300,
    "h": 390,
-   "roof": 320,
+   "roof": 260,
    "wall": "#edf2f4",
    "roofC": "#457b9d",
    "floors": 2,
@@ -103,11 +103,11 @@ window.CUSTOM_MAP = {
   {
    "id": "labs",
    "name": "Civil Block",
-   "x": 920,
+   "x": 970,
    "y": 2500,
-   "w": 380,
+   "w": 330,
    "h": 402,
-   "roof": 319,
+   "roof": 277,
    "wall": "#d9d6b4",
    "roofC": "#b3ae6f",
    "floors": 2,
@@ -134,11 +134,11 @@ window.CUSTOM_MAP = {
   {
    "id": "admin",
    "name": "S&H Block",
-   "x": 1400,
+   "x": 1440,
    "y": 2320,
-   "w": 360,
+   "w": 320,
    "h": 620,
-   "roof": 314,
+   "roof": 279,
    "wall": "#fefae0",
    "roofC": "#bc6c25",
    "floors": 2,
@@ -166,7 +166,7 @@ window.CUSTOM_MAP = {
   {
    "id": "extra2",
    "name": "Exam Branch",
-   "x": 1610,
+   "x": 1600,
    "y": 1920,
    "w": 180,
    "h": 270,
@@ -181,7 +181,7 @@ window.CUSTOM_MAP = {
   {
    "id": "extra4",
    "name": "workshop 2",
-   "x": 1490,
+   "x": 1480,
    "y": 1920,
    "w": 120,
    "h": 270,
@@ -196,11 +196,11 @@ window.CUSTOM_MAP = {
   {
    "id": "extra5",
    "name": "workshop 3",
-   "x": 1400,
+   "x": 1490,
    "y": 1730,
-   "w": 370,
+   "w": 280,
    "h": 130,
-   "roof": 320,
+   "roof": 242,
    "wall": "#f1e3c8",
    "roofC": "#8d6e63",
    "floors": 2,
@@ -386,15 +386,15 @@ window.CUSTOM_MAP = {
    "h": 90
   },
   "quad": {
-   "x": 800,
-   "y": 1880,
-   "w": 110,
+   "x": 920,
+   "y": 1730,
+   "w": 60,
    "h": 420
   },
   "adminFront": {
-   "x": 1310,
-   "y": 2330,
-   "w": 80,
+   "x": 1400,
+   "y": 2360,
+   "w": 40,
    "h": 510
   },
   "canteenFront": {
@@ -404,7 +404,7 @@ window.CUSTOM_MAP = {
    "h": 330
   },
   "blockFront": {
-   "x": 840,
+   "x": 910,
    "y": 2430,
    "w": 70,
    "h": 530
@@ -423,9 +423,9 @@ window.CUSTOM_MAP = {
   },
   "hostelFront": {
    "x": 1320,
-   "y": 2970,
+   "y": 3080,
    "w": 440,
-   "h": 170
+   "h": 60
   },
   "court": {
    "x": 1420,
@@ -434,22 +434,22 @@ window.CUSTOM_MAP = {
    "h": 210
   },
   "ground": {
-   "x": 530,
-   "y": 390,
-   "w": 1000,
-   "h": 440
+   "x": 390,
+   "y": 90,
+   "w": 1340,
+   "h": 740
   },
   "audiFront": {
-   "x": 830,
-   "y": 1360,
-   "w": 70,
+   "x": 920,
+   "y": 1340,
+   "w": 60,
    "h": 295
   },
   "garden": {
-   "x": 970,
-   "y": 3180,
-   "w": 260,
-   "h": 260
+   "x": 940,
+   "y": 3170,
+   "w": 310,
+   "h": 310
   },
   "backGate": {
    "x": 0,
@@ -661,8 +661,8 @@ window.CUSTOM_MAP = {
    "hue": 0.31
   },
   {
-   "x": 1218,
-   "y": 3528,
+   "x": 1230,
+   "y": 3520,
    "s": 0.83,
    "hue": 0.09
   },
@@ -876,8 +876,8 @@ window.CUSTOM_MAP = {
    "kind": "binDark"
   },
   {
-   "x": 936,
-   "y": 1896,
+   "x": 940,
+   "y": 1680,
    "kind": "bin"
   },
   {
@@ -1346,5 +1346,5 @@ window.CUSTOM_MAP = {
   "free": true
  },
  "layoutVersion": 11,
- "savedAt": 1796540691386
+ "savedAt": 1796541944340
 };
