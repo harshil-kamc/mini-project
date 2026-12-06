@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:wght@400;700&family=Rajdhani:wght@500;600;700&family=Oxanium:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=loading-screen">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -208,6 +208,16 @@
     <div id="comic-hint">SPACE / CLICK ▶</div>
   </div>
 
+  <div id="loading-screen" class="loading-screen hidden" role="status" aria-live="polite" aria-hidden="true">
+    <div class="loading-panel">
+      <div class="loading-mark">MVSR</div>
+      <div class="loading-spinner" aria-hidden="true"></div>
+      <h2>Getting campus ready</h2>
+      <p id="loading-status">Loading campus artwork...</p>
+      <div class="loading-track" aria-hidden="true"><i></i></div>
+    </div>
+  </div>
+
   <!-- ═══════════ Overlays ═══════════ -->
   <div id="locker" class="overlay hidden">
     <div class="sheet">
@@ -382,7 +392,7 @@
   <script src="js/player_sprite.js"></script>
   <script src="js/gate_art.js"></script>
   <script src="js/building_images.js"></script>
-  <script src="js/vehicle_art.js"></script>
+  <script src="js/vehicle_art.js?v=loading-screen"></script>
   <script src="js/kenney_art.js"></script>
   <script src="js/art.js"></script>
   <script src="js/comic.js"></script>

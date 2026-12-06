@@ -273,9 +273,12 @@ const VehicleArt = (() => {
     let e = cache.get(key);
     if (!e) {
       const L = m.L * SCALE, W = m.W * SCALE;
-      e = { img: null, L, W, shadow: makeShadow(L, W) };
+      let markLoaded;
+      e = { img: null, L, W, shadow: makeShadow(L, W), loaded: new Promise(resolve => { markLoaded = resolve; }) };
       cache.set(key, e);
       const im = new Image();
+      const svg = () => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(m.make(color));
+      let fallbackTried = !m.src;
       im.onload = () => {
         const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
         // mipmaps: half / quarter size copies, so a zoomed-out view doesn't shrink a big sprite every frame
@@ -285,14 +288,14 @@ const VehicleArt = (() => {
           const hg = h.getContext('2d'); hg.imageSmoothingEnabled = true; hg.imageSmoothingQuality = 'high'; hg.drawImage(p, 0, 0, h.width, h.height); mips.push(h);
         }
         e.mips = mips; e.img = c;
+        markLoaded();
       };
-      const svg = () => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(m.make(color));
-      if (m.src) {
-        im.onerror = () => { im.onerror = null; im.src = svg(); };
-        im.src = m.src;
-      } else {
+      im.onerror = () => {
+        if (fallbackTried) { markLoaded(); return; }
+        fallbackTried = true;
         im.src = svg();
-      }
+      };
+      im.src = m.src || svg();
     }
     return e;
   }
@@ -318,6 +321,7 @@ const VehicleArt = (() => {
   }
   // warm the common models up front
   function preload() { for (const m of CAR_MODELS) get(m, ''); for (const m of ['taxi', 'police', 'van', 'truck']) get(m, ''); get('bus', ''); }
-  return { get, draw, preload, MODELS, CAR_PAINTS, CAR_MODELS, SCALE, size: (m) => { const e = MODELS[m] || MODELS.sedan; return { L: e.L * SCALE, W: e.W * SCALE }; } };
+  function whenReady() { return Promise.all([...cache.values()].map(e => e.loaded)); }
+  return { get, draw, preload, whenReady, MODELS, CAR_PAINTS, CAR_MODELS, SCALE, size: (m) => { const e = MODELS[m] || MODELS.sedan; return { L: e.L * SCALE, W: e.W * SCALE }; } };
 })();
 VehicleArt.preload();

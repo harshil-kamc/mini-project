@@ -2149,7 +2149,7 @@ function refreshContinue() {
     cont.disabled = false;
     setMenuItem(cont, 'Continue', `Day ${existing.day} - ${existing.name}`);
     cont.title = existing.name;
-    cont.onclick = () => start(existing, false);
+    cont.onclick = () => startWithLoading(existing, false);
   } else {
     cont.disabled = true;
     setMenuItem(cont, 'Continue', 'No save yet');
@@ -2176,7 +2176,7 @@ function initTitle() {
   $('#btn-new').onclick = openNewGame;
   $('#btn-begin').onclick = () => {
     const name = ($('#name').value || '').trim().slice(0, 14) || 'Student';
-    start(freshState(name, chosenShirt), true);
+    startWithLoading(freshState(name, chosenShirt), true);
   };
   $('#name').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('#btn-begin').click(); });
   document.querySelectorAll('[data-menu-close]').forEach(b => b.onclick = closeNewGame);
@@ -2304,12 +2304,68 @@ function start(state, isNew) {
   checkRotationGate();
 }
 
+let startPending = false;
+function waitForImage(img) {
+  if (!img || img.complete) return Promise.resolve();
+  return new Promise(resolve => {
+    img.addEventListener('load', resolve, { once: true });
+    img.addEventListener('error', resolve, { once: true });
+  });
+}
+function renderImages() {
+  for (const item of MAP_IMAGES) if (item && item.src) mapAssetImage(item);
+  for (const b of BUILDINGS) if (b.img) {
+    buildingImage(b.img.roof);
+    buildingImage(b.img.front);
+  }
+  return [...new Set([
+    ...document.images,
+    ...Object.values(KENNEY.img),
+    ...Object.values(PLAYER_SPRITE.img).flat(),
+    SPRITE.img, MAP_IMG, GATE_MAIN_IMAGE, GATE_CLOSED_IMAGE, BACK_GATE_OPEN_IMG, BACK_GATE_CLOSED_IMG,
+    ...MAP_ASSET_CACHE.values(), ...Object.values(BIMG_CACHE),
+  ])];
+}
+function waitForRenderAssets() {
+  const waits = renderImages().map(waitForImage);
+  if (typeof VehicleArt.whenReady === 'function') waits.push(VehicleArt.whenReady());
+  if (document.fonts) waits.push(document.fonts.ready);
+  return Promise.all(waits);
+}
+async function startWithLoading(state, isNew) {
+  if (startPending) return;
+  startPending = true;
+  const shownAt = performance.now();
+  const screen = $('#loading-screen');
+  screen.classList.remove('hidden', 'is-hiding');
+  screen.setAttribute('aria-hidden', 'false');
+  document.body.setAttribute('aria-busy', 'true');
+  $('#loading-status').textContent = 'Loading campus artwork...';
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  await waitForRenderAssets();
+  ground = makeGround();
+  miniBase = makeMiniBase();
+  $('#loading-status').textContent = 'Setting up your first view...';
+  start(state, isNew);
+  await waitForRenderAssets();
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await new Promise(resolve => setTimeout(resolve, Math.max(0, 420 - (performance.now() - shownAt))));
+  screen.classList.add('is-hiding');
+  setTimeout(() => {
+    screen.classList.add('hidden');
+    screen.classList.remove('is-hiding');
+    screen.setAttribute('aria-hidden', 'true');
+    document.body.removeAttribute('aria-busy');
+    startPending = false;
+  }, 300);
+}
+
 // ── Boot ─────────────────────────────────────────────────────
 // Redraw the ground (pixel grass, pavement, parked cars) once the Kenney pictures have loaded.
 window.onKenneyReady = () => { ground = makeGround(); miniBase = makeMiniBase(); };
 resize();
-ground = makeGround();
-miniBase = makeMiniBase();
+if (KENNEY.ready) window.onKenneyReady();
+else { ground = makeGround(); miniBase = makeMiniBase(); }
 initTitle();
 initIntro();
 initPauseMenu();
