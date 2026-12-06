@@ -277,15 +277,16 @@ function zoomAt(f, sx, sy) {
 }
 function worldResizeHandles() {
   const [x0, y0] = toScreen(0, 0), [x1, y1] = toScreen(M.world.w, M.world.h);
+  const inset = 18;
   return [
-    { edge: 'n', sx: (x0 + x1) / 2, sy: y0 },
-    { edge: 'e', sx: x1, sy: (y0 + y1) / 2 },
-    { edge: 's', sx: (x0 + x1) / 2, sy: y1 },
-    { edge: 'w', sx: x0, sy: (y0 + y1) / 2 },
+    { edge: 'n', sx: (x0 + x1) / 2, sy: y0 + inset },
+    { edge: 'e', sx: x1 - inset, sy: (y0 + y1) / 2 },
+    { edge: 's', sx: (x0 + x1) / 2, sy: y1 - inset },
+    { edge: 'w', sx: x0 + inset, sy: (y0 + y1) / 2 },
   ];
 }
 function hitWorldResizeHandle(sx, sy) {
-  return worldResizeHandles().find(h => Math.abs(h.sx - sx) <= 14 && Math.abs(h.sy - sy) <= 14);
+  return worldResizeHandles().find(h => Math.abs(h.sx - sx) <= 10 && Math.abs(h.sy - sy) <= 10);
 }
 function drawWorldResizeHandles() {
   const [x0, y0] = toScreen(0, 0), [x1, y1] = toScreen(M.world.w, M.world.h);
@@ -635,7 +636,16 @@ function hit(wx, wy) {
 
 // ── Mouse ────────────────────────────────────────────────────
 let drag = null;
-let drawRoute = null;        // { index, lastX, lastY } while drawing a vehicle route
+let drawRoute = null;        // { index, anchor, last, moved } while drawing a vehicle route
+function finishRouteDrawing(commitIt=false) {
+  if (!drawRoute) return;
+  const r = M.vehicleRoutes[drawRoute.index];
+  if (r && r.points.length < 2) M.vehicleRoutes.splice(drawRoute.index, 1);
+  else if (commitIt && r) commit('Saved vehicle route');
+  if (sel && sel.type === 'vehicleRoute' && sel.key >= M.vehicleRoutes.length) sel = null;
+  drawRoute = null;
+  renderPanel(); draw();
+}
 const snapV = (v, free) => { const s = +$('#snap').value; return free || s <= 1 ? Math.round(v) : Math.round(v / s) * s; };
 function mpos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 function translateMap(dx, dy) {
@@ -652,7 +662,7 @@ cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('mousedown', (e) => {
   const [sx, sy] = mpos(e), [wx, wy] = toWorld(sx, sy);
   if (e.button === 2 || e.button === 1) { drag = { kind: 'pan', sx, sy, vx: view.x, vy: view.y }; return; }
-  if (drawRoute) {
+  if (drawRoute && e.button === 0) {
     const r = M.vehicleRoutes[drawRoute.index];
     if (r) {
       const p = { x: Math.round(wx), y: Math.round(wy) };
@@ -665,8 +675,7 @@ cv.addEventListener('mousedown', (e) => {
     }
     return;
   }
-  const worldHandle = hitWorldResizeHandle(sx, sy);
-  if (worldHandle) { drag = { kind: 'world-resize', edge: worldHandle.edge, sx, sy, applied: 0, moved: false }; return; }
+  if (drawRoute && e.button !== 0) { finishRouteDrawing(true); }
   if (refMode && refPic.src) { drag = { kind: 'ref', wx, wy, ox: refPic.x, oy: refPic.y }; return; }
   const dh = doorHandle();
   if (dh && Math.hypot(dh.sx - sx, dh.sy - sy) <= 13) { drag = { kind: 'door', moved: false }; return; }
@@ -681,6 +690,8 @@ cv.addEventListener('mousedown', (e) => {
     const b = (sel.type === 'vehicleRoute') ? routeBounds(o) : o;
     drag = { kind: 'move', wx, wy, sx, sy, ox: b.x, oy: b.y, moved: false };
   } else {
+    const worldHandle = hitWorldResizeHandle(sx, sy);
+    if (worldHandle) { drag = { kind: 'world-resize', edge: worldHandle.edge, sx, sy, applied: 0, moved: false }; return; }
     sel = null; renderPanel();
     drag = { kind: 'pan', sx, sy, vx: view.x, vy: view.y };
   }
@@ -690,10 +701,10 @@ window.addEventListener('mousemove', (e) => {
   const [sx, sy] = mpos(e), [wx, wy] = toWorld(sx, sy);
   $('#coords').textContent = `x ${Math.round(wx)}  y ${Math.round(wy)}  ·  zoom ${Math.round(view.s * 100)}%`;
   if (!drag) {
-    let cur = refMode ? 'move' : 'default';
-    const wh = !refMode && hitWorldResizeHandle(sx, sy);
+    let cur = refMode ? 'move' : (drawRoute ? 'crosshair' : 'default');
+    const wh = !refMode && !drawRoute && hitWorldResizeHandle(sx, sy);
     if (wh) cur = wh.edge === 'n' || wh.edge === 's' ? 'ns-resize' : 'ew-resize';
-    if (!refMode && sel && resizable(sel)) { const h = handles(box(sel), sel).find(h => Math.abs(h.sx - sx) <= 8 && Math.abs(h.sy - sy) <= 8); if (h) cur = CURSORS[h.k]; }
+    if (!refMode && !drawRoute && sel && resizable(sel)) { const b = box(sel); const hs = b ? handles(b, sel) : []; const h = hs.find(h => Math.abs(h.sx - sx) <= 7 && Math.abs(h.sy - sy) <= 7); if (h) cur = CURSORS[h.k]; }
     const dh = !refMode && doorHandle(); if (dh && Math.hypot(dh.sx - sx, dh.sy - sy) <= 13) cur = 'grab';
     if (!refMode && cur === 'default' && hit(wx, wy)) cur = 'grab';
     cv.style.cursor = cur; return;
@@ -837,7 +848,7 @@ window.addEventListener('keydown', (e) => {
   if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); return; }
-  if (e.key === 'Escape') { if (drawRoute) { const r=M.vehicleRoutes[drawRoute.index]; if (r && r.points.length<2) M.vehicleRoutes.splice(drawRoute.index,1); drawRoute=null; commit('Finished vehicle route'); } sel = null; renderPanel(); draw(); return; }
+  if (e.key === 'Escape') { if (drawRoute) { finishRouteDrawing(true); return; } sel = null; renderPanel(); draw(); return; }
   if ((e.key === 'r' || e.key === 'R') && !ctrl && sel) { e.preventDefault(); rotateSel(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSel(); return; }
   const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -1205,12 +1216,13 @@ function initControls() {
   $('#add-path').onclick = addPath;
   $('#add-median').onclick = addMedian;
   $('#add-vehicle-route').onclick = () => {
+    if (drawRoute) { finishRouteDrawing(true); return; }
     if (!Array.isArray(M.vehicleRoutes)) M.vehicleRoutes = [];
     const name = `Route ${M.vehicleRoutes.length + 1}`;
     M.vehicleRoutes.push({ name, gate: 'main', loop: false, points: [] });
     sel = { type: 'vehicleRoute', key: M.vehicleRoutes.length - 1 };
-    drawRoute = { index: sel.key, lastX: null, lastY: null };
-    status('Drawing vehicle route: click and drag to draw. Release to finish.');
+    drawRoute = { index: sel.key, anchor: null, last: null, moved: false };
+    status('Route draw mode: click-drag to draw (hold Shift for straight segment). Release = segment done. Click-drag again to continue. Esc or click button again to finish.');
     renderPanel(); draw();
   };
   $('#add-building').onclick = addBuilding;
