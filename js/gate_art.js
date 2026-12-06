@@ -56,17 +56,23 @@ const BACK_GATE_CLOSED_IMG = new Image(); BACK_GATE_CLOSED_IMG.src = 'assets/bac
 function drawBackGate(g, bi, alpha = 1) {
   const closed = (typeof gateClosedAt === 'function' && typeof S !== 'undefined' && S) ? gateClosedAt(S.min) : false;
   const img = closed ? BACK_GATE_CLOSED_IMG : BACK_GATE_OPEN_IMG;
-  if (img && img.complete && img.naturalWidth) {
-    const [p1,p2] = bi.pillars || [];
-    const w = Math.max(180, ((p2?.x||0) - (p1?.x||0) + (p2?.w||18)) * 1.8);
-    const h = w * (img.naturalHeight / img.naturalWidth);
-    const cx = bi.x ?? ((p1?.x||0) + ((p2?.x||0)-(p1?.x||0))/2);
-    const baseY = (bi.y ?? (p1?.y||0)) + 18;
-    g.save(); g.globalAlpha *= alpha;
-    g.drawImage(img, cx - w/2, baseY - h, w, h);
-    g.restore();
-    return;
+  if (!img || !img.complete || !img.naturalWidth) return;
+  const width = 150;
+  const height = width * (img.naturalHeight / img.naturalWidth);
+  g.save();
+  g.globalAlpha *= alpha;
+  if (bi.horiz) {
+    const cx = bi.at ?? bi.x;
+    const baseY = bi.side === 'N' ? (bi.y + 90) : (bi.y - 6);
+    g.drawImage(img, cx - width / 2, baseY - height, width, height);
+  } else {
+    const x = bi.x + (bi.side === 'W' ? 52 : -52);
+    const y = bi.at ?? bi.y;
+    g.translate(x, y);
+    g.rotate(bi.side === 'W' ? -Math.PI / 2 : Math.PI / 2);
+    g.drawImage(img, -width / 2, -height / 2, width, height);
   }
+  g.restore();
 }
 
 function gateClosedAt(min) {
@@ -85,8 +91,13 @@ function gateClosedBarrierBoxes(gi) {
 
 function backGateClosedBarrierBoxes(gi) {
   if (!gi) return [];
-  if (gi.horiz) {
-    return [{ x: gi.at - 85, y: gi.side === 'N' ? gi.y - 8 : gi.y - 24, w: 170, h: 18 }];
+  const scale = gi.width / 230;
+  if (gi.freePosition) {
+    if (gi.horiz) return [{ x: gi.x - 85 * scale, y: gi.y - 9, w: 170 * scale, h: 18 }];
+    return [{ x: gi.x - 9, y: gi.y - 85 * scale, w: 18, h: 170 * scale }];
   }
-  return [{ x: gi.side === 'W' ? gi.x - 8 : gi.x - 24, y: gi.at - 85, w: 18, h: 170 }];
+  if (gi.horiz) {
+    return [{ x: gi.at - 85 * scale, y: gi.side === 'N' ? gi.y - 8 : gi.y - 24, w: 170 * scale, h: 18 }];
+  }
+  return [{ x: gi.side === 'W' ? gi.x - 8 : gi.x - 24, y: gi.at - 85 * scale, w: 18, h: 170 * scale }];
 }
