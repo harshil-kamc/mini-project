@@ -15,7 +15,7 @@ const snapshotMap = () => JSON.parse(JSON.stringify({
   world: { w: WORLD_W, h: WORLD_H }, buildings: BUILDINGS, roads: ROADS, paths: PATHS, medians: MEDIANS,
   areas: AREAS, zones: ZONES, gate: GATE, fountain: FOUNTAIN, notice: NOTICE,
   lamps: MAP_EXTRAS.lamps, trees: MAP_EXTRAS.trees, benches: MAP_EXTRAS.benches, bins: MAP_EXTRAS.bins,
-  rocks: MAP_EXTRAS.rocks, mapImages: MAP_EXTRAS.mapImages, mapBase: MAP_EXTRAS.mapBase, backGate: MAP_EXTRAS.backGate, vehicleRoutes: MAP_EXTRAS.vehicleRoutes, layoutVersion: LAYOUT_VERSION,
+  rocks: MAP_EXTRAS.rocks, mapImages: MAP_EXTRAS.mapImages, mapBase: MAP_EXTRAS.mapBase, backGate: MAP_EXTRAS.backGate, layoutVersion: LAYOUT_VERSION,
 }));
 const DEFAULT_MAP = snapshotMap();
 const STORY_IDS = ['hostel', 'hostel2', 'canteen', 'audi', 'blockA', 'blockB', 'labs', 'library', 'admin'];   // used by the timetable/quests
@@ -154,8 +154,8 @@ function applyMap(m) {
     const merge = (o, src) => { if (src) Object.assign(o, src); };
     merge(AREAS, m.areas); merge(ZONES, m.zones);
     merge(GATE, m.gate); merge(FOUNTAIN, m.fountain); merge(NOTICE, m.notice);
-    for (const k of ['lamps', 'trees', 'benches', 'bins', 'rocks', 'mapImages', 'vehicleRoutes']) MAP_EXTRAS[k] = Array.isArray(m[k]) ? m[k] : null;
-    MAP_EXTRAS.vehicleRoutes = Array.isArray(m.vehicleRoutes) ? m.vehicleRoutes.filter(r=>r && Array.isArray(r.points) && r.points.length>=2).map(r=>({name:r.name||'Route', points:r.points.map(p=>({x:+p.x||0,y:+p.y||0})), loop:!!r.loop, gate:(r.gate==='back'?'back':'main')})) : null;
+    for (const k of ['lamps', 'trees', 'benches', 'bins', 'rocks', 'mapImages']) MAP_EXTRAS[k] = Array.isArray(m[k]) ? m[k] : null;
+
     MAP_EXTRAS.mapBase = m.mapBase && typeof m.mapBase === 'object' ? m.mapBase : null;
     MAP_EXTRAS.backGate = m.backGate && SIDES.includes(m.backGate.side) ? m.backGate : null;
     // The story and timetable need these buildings, so they can never go missing.

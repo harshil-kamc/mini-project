@@ -741,47 +741,7 @@ function takeBay(kind) {
   if (!free.length) return null;
   free[0].taken = true; return free[0];
 }
-function activeVehicleRoutes() {
-  return (Array.isArray(MAP_EXTRAS.vehicleRoutes) ? MAP_EXTRAS.vehicleRoutes : [])
-    .filter(r => r && Array.isArray(r.points) && r.points.length >= 2)
-    .map(r => ({ ...r, points: r.points.map(p => ({ x: +p.x || 0, y: +p.y || 0 })) }));
-}
-function nearestBayToPoint(pt, kind='car') {
-  const bays = (TRAFFIC.bays && TRAFFIC.bays[kind]) || [];
-  let best = null, bd = Infinity;
-  for (const b of bays) { if (b.taken) continue; const d = Math.hypot(b.x - pt.x, b.y - pt.y); if (d < bd) { bd = d; best = b; } }
-  if (best) best.taken = true;
-  return best;
-}
-function spawnRouteTraffic(route) {
-  const pts0 = route.points.slice();
-  if (pts0.length < 2) return;
-  const model = VehicleArt.CAR_MODELS[(Math.random() * VehicleArt.CAR_MODELS.length) | 0];
-  const last = pts0[pts0.length - 1];
-  const bay = nearestBayToPoint(last, 'car');
-  const gate = route.gate === 'back' ? TRAFFIC.gates.back : TRAFFIC.gates.main;
-  const v = makeVehicle('car', { model, gate, bay, state: 'out', routeTraffic: true, arriveAt: S.min, departAt: S.min + 24 + Math.random() * 12 });
-  let pts = pts0.slice();
-  // if route starts near a gate, start from gate outside/inside connector
-  const startRef = gate ? gate.inside : pts[0];
-  const end = bay ? { x: bay.x, y: bay.y } : pts[pts.length - 1];
-  pts = [startRef, ...pts, end];
-  // dedupe close points
-  const clean = [];
-  for (const p of pts) { const q = clean[clean.length - 1]; if (!q || Math.hypot(q.x-p.x,q.y-p.y) > 6) clean.push({x:p.x,y:p.y}); }
-  v.path = clean;
-  v.pi = 1; v.x = clean[0].x; v.y = clean[0].y;
-  const b = clean[1] || clean[0]; v.ang = Math.atan2(b.y - v.y, b.x - v.x);
-  v.v = 0; v.on = true; v.alpha = 0;
-  // when route reaches bay, parking logic in step/park will handle it via state changes below
-  v._routePark = !!bay;
-}
 function spawnThroughTraffic(direction) {
-  const routes = activeVehicleRoutes();
-  if (routes.length) {
-    const route = routes[(Math.random() * routes.length) | 0];
-    return spawnRouteTraffic(route);
-  }
   const model = VehicleArt.CAR_MODELS[(Math.random() * VehicleArt.CAR_MODELS.length) | 0];
   const v = makeVehicle('car', { model, highwayTraffic: true, state: 'out' });
   const y = highwayLaneY(direction), margin = v.L / 2 + 24;
@@ -1222,8 +1182,7 @@ function updateTraffic(dt) {
         // time to go, everyone is back in (or it's very late), and the lane behind is clear?
         if (now >= v.departAt && (v.people.every(p => p.boarded) || now >= v.departAt + 70)) {
           v.people.forEach(p => { p.boarded = true; if (p.visible && !onScreen(p)) p.visible = false; });
-          if (v.routeTraffic && v.parkedAtRouteEnd) { v.state = 'gone'; v.on = false; if (v.bay) v.bay.taken = false; }
-          else if (laneClearToLeave(v)) startRoute(v, true);
+          if (laneClearToLeave(v)) startRoute(v, true);
         }
       }
       if (v.state === 'in' || v.state === 'out') stepVehicle(v, dt, people);
@@ -1310,11 +1269,7 @@ function stepVehicle(v, dt, people) {
   // reached the end of this group: stop point / change of direction / end of route
   if (toEnd < 4 || (toEnd < 12 && Math.abs(v.v) < 6)) {
     const q = P[ge];
-    if (ge >= P.length - 1) {
-      v.x = q.x; v.y = q.y;
-      if (v.routeTraffic && v._routePark && v.bay) { v.state='parked'; v.v=0; v.on=true; v.unloadT=0; v.parkedAtRouteEnd=true; return; }
-      return finishRoute(v);
-    }
+    if (ge >= P.length - 1) { v.x = q.x; v.y = q.y; return finishRoute(v); }
     v.v = 0; v.pi = ge + 1;
     if (q.stop) { v.holdT = q.stop; v.unloadT = 0; v.atStop = q.busStop ?? null; v.unloading = null; q.stop = 0; }
     return;

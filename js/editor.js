@@ -32,7 +32,6 @@ function ensureExtras(m) {
   if (!Array.isArray(m.bins)) m.bins = autoBins(m);
   if (!Array.isArray(m.rocks)) m.rocks = autoRocks(m);
   if (!Array.isArray(m.mapImages)) m.mapImages = [];
-  if (!Array.isArray(m.vehicleRoutes)) m.vehicleRoutes = [];
   if (!m.backGate) m.backGate = autoBackGate(m);
   return m;
 }
@@ -41,7 +40,7 @@ let sel = null;                        // { type: 'building'|'road'|'path'|'medi
 const show = { areas: true, roads: true, paths: true, medians: true, buildings: true, lamps: true, trees: true, benches: true, bins: true, rocks: true, mapImages: true, zones: false, points: true, labels: true, grid: true, picture: true, mapPic: true };
 const SHOW_NAMES = { areas: 'Areas', roads: 'Roads', paths: 'Plazas', medians: 'Green dividers', buildings: 'Buildings', lamps: 'Street lights', trees: 'Trees', benches: 'Benches', bins: 'Trash cans', rocks: 'Rocks', mapImages: 'Placed images', zones: 'NPC spots', points: 'Gate/fountain', labels: 'Names', grid: 'Grid', picture: 'Tracing picture', mapPic: 'Campus picture' };
 const SMALL = ['point', 'lamp', 'tree', 'bench', 'bin'];          // items you move but don't resize with handles
-const LISTS = { lamp: 'lamps', tree: 'trees', bench: 'benches', bin: 'bins', rock: 'rocks', image: 'mapImages', road: 'roads', path: 'paths', median: 'medians', building: 'buildings', vehicleRoute: 'vehicleRoutes' };
+const LISTS = { lamp: 'lamps', tree: 'trees', bench: 'benches', bin: 'bins', rock: 'rocks', image: 'mapImages', road: 'roads', path: 'paths', median: 'medians', building: 'buildings' };
 const BIN_KINDS = { bin: 'Trash can', binDark: 'Dark trash can', hydrant: 'Fire hydrant' };
 
 // The hand-drawn campus picture: the base you are laying everything out on (its red background is transparent).
@@ -194,25 +193,8 @@ function lampVisual(l, im, scale) {
   return { x: centerX - width * scale / 2, y: l.y + 1 - height * scale, w: width * scale, h: height * scale, centerX, flip };
 }
 // Bounding box drawn/hit-tested for an item (points get a fixed-size box around their spot).
-function routeBounds(o) {
-  const pts = (o && o.points) || [];
-  if (!pts.length) return { x: 0, y: 0, w: 1, h: 1 };
-  let minX=pts[0].x,maxX=pts[0].x,minY=pts[0].y,maxY=pts[0].y;
-  for (const p of pts) { if (p.x<minX) minX=p.x; if (p.x>maxX) maxX=p.x; if (p.y<minY) minY=p.y; if (p.y>maxY) maxY=p.y; }
-  return { x:minX-8, y:minY-8, w:Math.max(16,maxX-minX+16), h:Math.max(16,maxY-minY+16) };
-}
-function distSeg(px,py,ax,ay,bx,by){
-  const dx=bx-ax, dy=by-ay, len2=dx*dx+dy*dy||1; let t=((px-ax)*dx+(py-ay)*dy)/len2; t=Math.max(0,Math.min(1,t));
-  const x=ax+dx*t, y=ay+dy*t; return Math.hypot(px-x,py-y);
-}
-function hitRoute(o, wx, wy, tol=10){
-  const pts=(o&&o.points)||[]; if (pts.length<2) return pts.some(p=>Math.hypot(p.x-wx,p.y-wy)<=tol);
-  for (let i=1;i<pts.length;i++) if (distSeg(wx,wy,pts[i-1].x,pts[i-1].y,pts[i].x,pts[i].y)<=tol) return true;
-  return false;
-}
 function box(s) {
   const o = ref(s); if (!o) return null;
-  if (s.type === 'vehicleRoute') return routeBounds(o);
   if (s.type === 'lamp') {
     const double = o.double || o.side === 'T' || o.side === 'B';
     const im = EDITOR_LAMP_IMAGES[double ? 'double' : 'single'];
@@ -230,7 +212,7 @@ function box(s) {
 }
 const resizable = (s) => s && (!SMALL.includes(s.type) || isBackGate(s));
 const rotatable = (s) => s && !['point', 'lamp', 'tree', 'bin', 'rock', 'image'].includes(s.type);
-const deletable = (s) => s && (['road', 'path', 'median', 'lamp', 'tree', 'bench', 'bin', 'rock', 'image', 'vehicleRoute'].includes(s.type) || (s.type === 'building' && !CORE_IDS.includes(ref(s).id)));
+const deletable = (s) => s && (['road', 'path', 'median', 'lamp', 'tree', 'bench', 'bin', 'rock', 'image'].includes(s.type) || (s.type === 'building' && !CORE_IDS.includes(ref(s).id)));
 function label(s) {
   const o = ref(s);
   switch (s.type) {
@@ -238,7 +220,6 @@ function label(s) {
     case 'road': return `Road ${s.key + 1}`;
     case 'path': return `Paved plaza ${s.key + 1}`;
     case 'median': return `Green divider ${s.key + 1}`;
-    case 'vehicleRoute': return (o && o.name) || `Vehicle route ${s.key + 1}`;
     case 'area': return AREA_NAMES[s.key] || s.key;
     case 'zone': return ZONE_NAMES[s.key] || s.key;
     case 'point': return POINT_NAMES[s.key];
@@ -397,38 +378,6 @@ function draw() {
     g.setLineDash([]); g.restore(); }
   if (show.paths) { g.save(); g.globalAlpha = 0.8; M.paths.forEach((p) => { g.fillStyle = '#cdb79e'; rectPath(p); g.fill(); g.strokeStyle = 'rgba(90,60,30,0.4)'; g.lineWidth = 1; g.stroke(); }); g.restore(); }
 
-  // vehicle routes (freehand, independent of roads) - traffic can follow these
-  if (Array.isArray(M.vehicleRoutes)) {
-    g.save();
-    M.vehicleRoutes.forEach((r, i) => {
-      const pts = r.points || []; if (pts.length < 2) return;
-      const active = sel && sel.type === 'vehicleRoute' && sel.key === i;
-      g.strokeStyle = active ? '#ffcc00' : 'rgba(0,180,255,0.85)';
-      g.lineWidth = active ? 5 : 4;
-      g.setLineDash(active ? [] : [10, 6]);
-      g.beginPath(); g.moveTo(...toScreen(pts[0].x, pts[0].y));
-      for (let k=1;k<pts.length;k++) g.lineTo(...toScreen(pts[k].x, pts[k].y));
-      if (r.loop && pts.length>2) g.closePath();
-      g.stroke(); g.setLineDash([]);
-      // direction arrows
-      g.fillStyle = active ? '#ffcc00' : 'rgba(0,180,255,0.95)';
-      for (let k=8;k<pts.length;k+=14){
-        const a=pts[k-1], b=pts[k], ang=Math.atan2(b.y-a.y,b.x-a.x); const [x,y]=toScreen(b.x,b.y);
-        g.save(); g.translate(x,y); g.rotate(ang); g.beginPath(); g.moveTo(6,0); g.lineTo(-5,4); g.lineTo(-5,-4); g.closePath(); g.fill(); g.restore();
-      }
-      const [lx,ly]=toScreen(pts[0].x, pts[0].y);
-      g.fillStyle='#001018'; g.fillRect(lx-2,ly-14,Math.max(34,(r.name||'Route').length*7),16);
-      g.fillStyle='#9ff'; g.font='bold 11px sans-serif'; g.fillText((r.name||'Route') + (r.gate==='back'?' [back]':' [main]'), lx+2, ly-2);
-      for (const p of pts){ const [px,py]=toScreen(p.x,p.y); g.fillStyle=active?'#fff':'rgba(255,255,255,0.7)'; g.fillRect(px-2,py-2,4,4); }
-      if (drawRoute && drawRoute.index===i && drawRoute.last && pts.length) {
-        const last = pts[pts.length-1];
-        const [x1,y1]=toScreen(last.x,last.y); const [x2,y2]=toScreen(drawRoute.last.x,drawRoute.last.y);
-        g.strokeStyle='#ffef7a'; g.lineWidth=2; g.setLineDash([6,4]); g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke(); g.setLineDash([]);
-        g.fillStyle='#ffef7a'; g.fillRect(x2-3,y2-3,6,6);
-      }
-    });
-    g.restore();
-  }
   if (show.buildings) M.buildings.forEach((b) => {
     const P = buildingParts(b);
     g.save(); g.globalAlpha = 0.85;   // slightly see-through, so the picture's roads under a building stay visible
@@ -614,7 +563,6 @@ function hit(wx, wy) {
   const tests = [];
   if (show.points) for (const k of ['notice', 'fountain', 'gate', 'backGate']) tests.push({ type: 'point', key: k });
   if (show.mapImages) M.mapImages.forEach((_, i) => tests.push({ type: 'image', key: i }));
-  if (Array.isArray(M.vehicleRoutes)) M.vehicleRoutes.forEach((_, i) => tests.push({ type: 'vehicleRoute', key: i }));
   if (show.rocks) M.rocks.forEach((_, i) => tests.push({ type: 'rock', key: i }));
   if (show.lamps) M.lamps.forEach((_, i) => tests.push({ type: 'lamp', key: i }));
   if (show.bins) M.bins.forEach((_, i) => tests.push({ type: 'bin', key: i }));
@@ -627,26 +575,17 @@ function hit(wx, wy) {
   if (show.roads) for (let i = M.roads.length - 1; i >= 0; i--) tests.push({ type: 'road', key: i });
   if (show.areas) for (const k of Object.keys(M.areas)) tests.push({ type: 'area', key: k });
   // smaller items win when several overlap (so a court on top of a field stays clickable)
-  const hits = tests.filter(s => inBox(box(s), wx, wy));
+  const hits = [];
+  for (const s of tests) { const b = box(s); if (b && inBox(b, wx, wy)) hits.push({ s, b }); }
   if (!hits.length) return null;
   const pri = { lamp: 0, bench: 0, point: 0, tree: 0, bin: 0, rock: 0, image: 0, zone: 1, building: 2, path: 3, median: 3, road: 4, area: 5 };
-  hits.sort((a, b) => (pri[a.type] - pri[b.type]) || (box(a).w * box(a).h - box(b).w * box(b).h));
-  return hits[0];
+  hits.sort((a, c) => ((pri[a.s.type] ?? 9) - (pri[c.s.type] ?? 9)) || (a.b.w * a.b.h - c.b.w * c.b.h));
+  return hits[0].s;
 }
 
 // ── Mouse ────────────────────────────────────────────────────
 let drag = null;
-let drawRoute = null;        // { index, anchor, last, moved } while drawing a vehicle route
 let resizeMapMode = false;
-function finishRouteDrawing(commitIt=false) {
-  if (!drawRoute) return;
-  const r = M.vehicleRoutes[drawRoute.index];
-  if (r && r.points.length < 2) M.vehicleRoutes.splice(drawRoute.index, 1);
-  else if (commitIt && r) commit('Saved vehicle route');
-  if (sel && sel.type === 'vehicleRoute' && sel.key >= M.vehicleRoutes.length) sel = null;
-  drawRoute = null;
-  renderPanel(); draw();
-}
 const snapV = (v, free) => { const s = +$('#snap').value; return free || s <= 1 ? Math.round(v) : Math.round(v / s) * s; };
 function mpos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 function translateMap(dx, dy) {
@@ -663,20 +602,6 @@ cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('mousedown', (e) => {
   const [sx, sy] = mpos(e), [wx, wy] = toWorld(sx, sy);
   if (e.button === 2 || e.button === 1) { drag = { kind: 'pan', sx, sy, vx: view.x, vy: view.y }; return; }
-  if (drawRoute && e.button === 0) {
-    const r = M.vehicleRoutes[drawRoute.index];
-    if (r) {
-      const p = { x: Math.round(wx), y: Math.round(wy) };
-      if (!r.points.length) r.points.push(p);
-      drawRoute.anchor = { ...r.points[r.points.length - 1] };
-      drawRoute.last = p;
-      drawRoute.moved = false;
-      drag = { kind: 'draw-route' };
-      renderPanel(); draw();
-    }
-    return;
-  }
-  if (drawRoute && e.button !== 0) { finishRouteDrawing(true); }
   if (refMode && refPic.src) { drag = { kind: 'ref', wx, wy, ox: refPic.x, oy: refPic.y }; return; }
   const dh = doorHandle();
   if (dh && Math.hypot(dh.sx - sx, dh.sy - sy) <= 13) { drag = { kind: 'door', moved: false }; return; }
@@ -685,11 +610,10 @@ cv.addEventListener('mousedown', (e) => {
     if (h) { drag = { kind: 'resize', h: h.k, wx, wy, o: { ...ref(sel) }, gate: isBackGate(sel) ? gateGeo('backGate') : null, moved: false }; return; }
   }
   const s = hit(wx, wy);
-  if (s) {
+  if (s && ref(s)) {
     sel = s; renderPanel();
     const o = ref(s);
-    const b = (sel.type === 'vehicleRoute') ? routeBounds(o) : o;
-    drag = { kind: 'move', wx, wy, sx, sy, ox: b.x, oy: b.y, moved: false };
+    drag = { kind: 'move', wx, wy, sx, sy, ox: o.x, oy: o.y, moved: false };
   } else {
     const worldHandle = resizeMapMode ? hitWorldResizeHandle(sx, sy) : null;
     if (worldHandle) { drag = { kind: 'world-resize', edge: worldHandle.edge, sx, sy, applied: 0, moved: false }; return; }
@@ -702,10 +626,10 @@ window.addEventListener('mousemove', (e) => {
   const [sx, sy] = mpos(e), [wx, wy] = toWorld(sx, sy);
   $('#coords').textContent = `x ${Math.round(wx)}  y ${Math.round(wy)}  ·  zoom ${Math.round(view.s * 100)}%`;
   if (!drag) {
-    let cur = refMode ? 'move' : (drawRoute ? 'crosshair' : 'default');
-    const wh = resizeMapMode && !refMode && !drawRoute && hitWorldResizeHandle(sx, sy);
+    let cur = refMode ? 'move' : 'default';
+    const wh = resizeMapMode && !refMode && hitWorldResizeHandle(sx, sy);
     if (wh) cur = wh.edge === 'n' || wh.edge === 's' ? 'ns-resize' : 'ew-resize';
-    if (!refMode && !drawRoute && sel && resizable(sel)) { const b = box(sel); const hs = b ? handles(b, sel) : []; const h = hs.find(h => Math.abs(h.sx - sx) <= 7 && Math.abs(h.sy - sy) <= 7); if (h) cur = CURSORS[h.k]; }
+    if (!refMode && sel && resizable(sel)) { const b = box(sel); const hs = b ? handles(b, sel) : []; const h = hs.find(h => Math.abs(h.sx - sx) <= 7 && Math.abs(h.sy - sy) <= 7); if (h) cur = CURSORS[h.k]; }
     const dh = !refMode && doorHandle(); if (dh && Math.hypot(dh.sx - sx, dh.sy - sy) <= 13) cur = 'grab';
     if (!refMode && cur === 'default' && hit(wx, wy)) cur = 'grab';
     cv.style.cursor = cur; return;
@@ -713,26 +637,6 @@ window.addEventListener('mousemove', (e) => {
   if (e.buttons === 0) { endDrag(); return; }   // the button was released outside the window: never keep dragging
   const free = e.altKey;
   if (drag.kind === 'pan') { view.x = drag.vx - (sx - drag.sx) / view.s; view.y = drag.vy - (sy - drag.sy) / view.s; draw(); return; }
-  if (drag.kind === 'draw-route') {
-    const r = M.vehicleRoutes[drawRoute && drawRoute.index]; if (!r) return;
-    const p = { x: Math.round(wx), y: Math.round(wy) };
-    const last = r.points[r.points.length - 1];
-    if (!last) { r.points.push(p); draw(); return; }
-    const dist = Math.hypot(wx - last.x, wy - last.y);
-    if (dist >= 6) {
-      drawRoute.moved = true;
-      if (e.shiftKey) {
-        // straight line preview/segment end follows cursor
-        drawRoute.last = p;
-      } else {
-        // freehand polyline
-        if (dist >= 14) r.points.push(p);
-        drawRoute.last = p;
-      }
-      draw();
-    }
-    return;
-  }
   if (drag.kind === 'ref') { refPic.x = Math.round(drag.ox + wx - drag.wx); refPic.y = Math.round(drag.oy + wy - drag.wy); syncRefInputs(); draw(); return; }
   if (drag.kind === 'world-resize') {
     const direction = drag.edge === 'n' || drag.edge === 'w' ? -1 : 1;
@@ -760,14 +664,6 @@ window.addEventListener('mousemove', (e) => {
     if (!drag.moved && Math.hypot(sx - drag.sx, sy - drag.sy) < 4) return;   // a plain click never nudges anything
     drag.moved = true;
     if (isGate(sel)) { placeGate(wx, wy, free, sel.key); renderPanel(); draw(); return; }
-    if (sel.type === 'vehicleRoute') {
-      const r = ref(sel); const pts = r.points || [];
-      const ox = drag.ox, oy = drag.oy;
-      const nx = snapV(ox + dx, free), ny = snapV(oy + dy, free);
-      const ddx = nx - ox, ddy = ny - oy;
-      if (ddx || ddy) { r.points = pts.map(p => ({ x: p.x + ddx, y: p.y + ddy })); drag.ox = nx; drag.oy = ny; }
-      draw(); return;
-    }
     o.x = snapV(drag.ox + dx, free);
     o.y = snapV(drag.oy + dy, free);
   } else if (drag.kind === 'resize') {
@@ -807,21 +703,6 @@ window.addEventListener('mousemove', (e) => {
 function endDrag() {
   if (!drag) return;
   const d = drag; drag = null;
-  if (d.kind === 'draw-route') {
-    const r = M.vehicleRoutes[drawRoute && drawRoute.index];
-    if (r) {
-      if (drawRoute.moved && drawRoute.last) {
-        const last = r.points[r.points.length - 1];
-        const p = drawRoute.last;
-        if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 2) r.points.push({ x: Math.round(p.x), y: Math.round(p.y) });
-      }
-      // keep drawing mode active for next segment; release only commits the segment
-      sel = { type: 'vehicleRoute', key: drawRoute.index };
-      status('Route segment added. Click/drag to add next segment, Shift for straight feel, Esc to finish.');
-    }
-    renderPanel(); draw();
-    return;
-  }
   if (d.kind === 'ref') saveRef();
   else if (d.kind === 'world-resize' && d.moved) {
     if (refPic.src) saveRef();
@@ -849,7 +730,7 @@ window.addEventListener('keydown', (e) => {
   if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); return; }
-  if (e.key === 'Escape') { if (drawRoute) { finishRouteDrawing(true); return; } sel = null; renderPanel(); draw(); return; }
+  if (e.key === 'Escape') { sel = null; renderPanel(); draw(); return; }
   if ((e.key === 'r' || e.key === 'R') && !ctrl && sel) { e.preventDefault(); rotateSel(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSel(); return; }
   const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -983,18 +864,8 @@ function renderPanel() {
   if (!sel || !ref(sel)) { el.innerHTML = '<p class="muted">Nothing selected. Click anything on the map.</p>'; return; }
   const o = ref(sel);
   const kind = { building: 'Building', road: 'Road', path: 'Paved plaza', area: 'Area', zone: 'NPC hangout spot', point: 'Landmark' }[sel.type];
-  const itemKind = { rock: 'Rock', image: 'Image', vehicleRoute: 'Vehicle route' }[sel.type];
+  const itemKind = { rock: 'Rock', image: 'Image' }[sel.type];
   let h = `<div style="font-weight:bold;font-size:15px">${esc(label(sel))}<span class="tag">${kind || itemKind || 'Map item'}</span></div>`;
-  if (sel.type === 'vehicleRoute') {
-    const o = ref(sel);
-    h += `<div class="grid2" style="margin-top:6px">
-      <div class="field full">Name<input type="text" data-k="name" value="${esc(o.name||'Route')}"></div>
-      <div class="field"><label>Gate</label><select data-k="gate"><option value="main" ${o.gate!=='back'?'selected':''}>Main gate</option><option value="back" ${o.gate==='back'?'selected':''}>Back gate</option></select></div>
-      <div class="field"><label>Loop</label><select data-k="loop"><option value="no" ${!o.loop?'selected':''}>No</option><option value="yes" ${o.loop?'selected':''}>Yes</option></select></div>
-    </div>
-    <p class="muted" style="margin-top:6px">Points: ${(o.points||[]).length}. Drag to move whole route. Use ?Extend route? then drag on map to add points.</p>
-    <div class="row" style="margin-top:6px"><button id="route-extend">Extend route</button><button id="route-reverse">Reverse</button><button id="route-clear">Clear points</button></div>`;
-  }
   if (sel.type === 'building') {
     h += `<div class="grid2" style="margin-top:6px">
       <div class="field full">Name<input type="text" data-k="name" value="${esc(o.name)}"></div>
@@ -1060,7 +931,6 @@ function renderPanel() {
     const k = inp.dataset.k;
     const apply = () => {
       let v = inp.type === 'number' || inp.type === 'range' || k === 'floors' ? +inp.value : inp.value;
-      if (sel.type === 'vehicleRoute' && k === 'loop') v = inp.value === 'yes';
       if ((inp.type === 'number') && !Number.isFinite(v)) return;
       if ((k === 'w' || k === 'h') && v < 20) return;
       if (sel.type === 'median' && k === 'radius' && (v < 0 || v > Math.min(o.w, o.h) / 2)) { status("Corner radius must be between 0 and half the divider's shortest side."); return; }
@@ -1216,16 +1086,6 @@ function initControls() {
   $('#add-road-v').onclick = () => addRoad(false);
   $('#add-path').onclick = addPath;
   $('#add-median').onclick = addMedian;
-  $('#add-vehicle-route').onclick = () => {
-    if (drawRoute) { finishRouteDrawing(true); return; }
-    if (!Array.isArray(M.vehicleRoutes)) M.vehicleRoutes = [];
-    const name = `Route ${M.vehicleRoutes.length + 1}`;
-    M.vehicleRoutes.push({ name, gate: 'main', loop: false, points: [] });
-    sel = { type: 'vehicleRoute', key: M.vehicleRoutes.length - 1 };
-    drawRoute = { index: sel.key, anchor: null, last: null, moved: false };
-    status('Route draw mode: click-drag to draw (hold Shift for straight segment). Release = segment done. Click-drag again to continue. Esc or click button again to finish.');
-    renderPanel(); draw();
-  };
   $('#add-building').onclick = addBuilding;
   $('#add-lamp').onclick = () => addPoint('lamp');
   $('#add-tree').onclick = () => addPoint('tree');
