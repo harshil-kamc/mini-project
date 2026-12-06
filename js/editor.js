@@ -419,6 +419,12 @@ function draw() {
       g.fillStyle='#001018'; g.fillRect(lx-2,ly-14,Math.max(34,(r.name||'Route').length*7),16);
       g.fillStyle='#9ff'; g.font='bold 11px sans-serif'; g.fillText((r.name||'Route') + (r.gate==='back'?' [back]':' [main]'), lx+2, ly-2);
       for (const p of pts){ const [px,py]=toScreen(p.x,p.y); g.fillStyle=active?'#fff':'rgba(255,255,255,0.7)'; g.fillRect(px-2,py-2,4,4); }
+      if (drawRoute && drawRoute.index===i && drawRoute.last && pts.length) {
+        const last = pts[pts.length-1];
+        const [x1,y1]=toScreen(last.x,last.y); const [x2,y2]=toScreen(drawRoute.last.x,drawRoute.last.y);
+        g.strokeStyle='#ffef7a'; g.lineWidth=2; g.setLineDash([6,4]); g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.stroke(); g.setLineDash([]);
+        g.fillStyle='#ffef7a'; g.fillRect(x2-3,y2-3,6,6);
+      }
     });
     g.restore();
   }
@@ -648,7 +654,15 @@ cv.addEventListener('mousedown', (e) => {
   if (e.button === 2 || e.button === 1) { drag = { kind: 'pan', sx, sy, vx: view.x, vy: view.y }; return; }
   if (drawRoute) {
     const r = M.vehicleRoutes[drawRoute.index];
-    if (r) { r.points.push({ x: Math.round(wx), y: Math.round(wy) }); drawRoute.lastX = wx; drawRoute.lastY = wy; drag = { kind: 'draw-route' }; renderPanel(); draw(); }
+    if (r) {
+      const p = { x: Math.round(wx), y: Math.round(wy) };
+      if (!r.points.length) r.points.push(p);
+      drawRoute.anchor = { ...r.points[r.points.length - 1] };
+      drawRoute.last = p;
+      drawRoute.moved = false;
+      drag = { kind: 'draw-route' };
+      renderPanel(); draw();
+    }
     return;
   }
   const worldHandle = hitWorldResizeHandle(sx, sy);
@@ -689,8 +703,22 @@ window.addEventListener('mousemove', (e) => {
   if (drag.kind === 'pan') { view.x = drag.vx - (sx - drag.sx) / view.s; view.y = drag.vy - (sy - drag.sy) / view.s; draw(); return; }
   if (drag.kind === 'draw-route') {
     const r = M.vehicleRoutes[drawRoute && drawRoute.index]; if (!r) return;
+    const p = { x: Math.round(wx), y: Math.round(wy) };
     const last = r.points[r.points.length - 1];
-    if (!last || Math.hypot(wx - last.x, wy - last.y) >= 18) { r.points.push({ x: Math.round(wx), y: Math.round(wy) }); draw(); }
+    if (!last) { r.points.push(p); draw(); return; }
+    const dist = Math.hypot(wx - last.x, wy - last.y);
+    if (dist >= 6) {
+      drawRoute.moved = true;
+      if (e.shiftKey) {
+        // straight line preview/segment end follows cursor
+        drawRoute.last = p;
+      } else {
+        // freehand polyline
+        if (dist >= 14) r.points.push(p);
+        drawRoute.last = p;
+      }
+      draw();
+    }
     return;
   }
   if (drag.kind === 'ref') { refPic.x = Math.round(drag.ox + wx - drag.wx); refPic.y = Math.round(drag.oy + wy - drag.wy); syncRefInputs(); draw(); return; }
@@ -769,10 +797,16 @@ function endDrag() {
   const d = drag; drag = null;
   if (d.kind === 'draw-route') {
     const r = M.vehicleRoutes[drawRoute && drawRoute.index];
-    if (r && r.points.length < 2) M.vehicleRoutes.splice(drawRoute.index, 1);
-    else commit('Drew vehicle route');
-    drawRoute = null;
-    if (sel && sel.type === 'vehicleRoute' && sel.key >= M.vehicleRoutes.length) sel = null;
+    if (r) {
+      if (drawRoute.moved && drawRoute.last) {
+        const last = r.points[r.points.length - 1];
+        const p = drawRoute.last;
+        if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= 2) r.points.push({ x: Math.round(p.x), y: Math.round(p.y) });
+      }
+      // keep drawing mode active for next segment; release only commits the segment
+      sel = { type: 'vehicleRoute', key: drawRoute.index };
+      status('Route segment added. Click/drag to add next segment, Shift for straight feel, Esc to finish.');
+    }
     renderPanel(); draw();
     return;
   }
@@ -803,7 +837,7 @@ window.addEventListener('keydown', (e) => {
   if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
   if (ctrl && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); return; }
-  if (e.key === 'Escape') { sel = null; renderPanel(); draw(); return; }
+  if (e.key === 'Escape') { if (drawRoute) { const r=M.vehicleRoutes[drawRoute.index]; if (r && r.points.length<2) M.vehicleRoutes.splice(drawRoute.index,1); drawRoute=null; commit('Finished vehicle route'); } sel = null; renderPanel(); draw(); return; }
   if ((e.key === 'r' || e.key === 'R') && !ctrl && sel) { e.preventDefault(); rotateSel(); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSel(); return; }
   const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
