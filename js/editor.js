@@ -16,6 +16,7 @@ const ZONE_NAMES = {
 };
 const POINT_NAMES = { gate: 'Main gate', backGate: 'Back gate', fountain: 'Fountain', notice: 'Notice board' };
 const isGate = (s) => s && s.type === 'point' && (s.key === 'gate' || s.key === 'backGate');
+const isBackGate = (s) => s && s.type === 'point' && s.key === 'backGate';
 const gateGeo = (key) => key === 'backGate' ? backGateInfo(M.backGate, M.world.w, M.world.h) : gateInfo(M.gate, M.world.w, M.world.h);
 const DECOS = ['', 'awning', 'tanks', 'solar', 'ac', 'skylight', 'stripes', 'flag'];
 const DECO_NAMES = { '': 'none', awning: 'Shop awning', tanks: 'Water tanks', solar: 'Solar panels', ac: 'AC units', skylight: 'Skylight', stripes: 'Stripes', flag: 'Flag pole' };
@@ -31,6 +32,7 @@ function ensureExtras(m) {
   if (!Array.isArray(m.bins)) m.bins = autoBins(m);
   if (!Array.isArray(m.rocks)) m.rocks = autoRocks(m);
   if (!Array.isArray(m.mapImages)) m.mapImages = [];
+  if (!Array.isArray(m.vehicleRoutes)) m.vehicleRoutes = [];
   if (!m.backGate) m.backGate = autoBackGate(m);
   return m;
 }
@@ -39,7 +41,7 @@ let sel = null;                        // { type: 'building'|'road'|'path'|'medi
 const show = { areas: true, roads: true, paths: true, medians: true, buildings: true, lamps: true, trees: true, benches: true, bins: true, rocks: true, mapImages: true, zones: false, points: true, labels: true, grid: true, picture: true, mapPic: true };
 const SHOW_NAMES = { areas: 'Areas', roads: 'Roads', paths: 'Plazas', medians: 'Green dividers', buildings: 'Buildings', lamps: 'Street lights', trees: 'Trees', benches: 'Benches', bins: 'Trash cans', rocks: 'Rocks', mapImages: 'Placed images', zones: 'NPC spots', points: 'Gate/fountain', labels: 'Names', grid: 'Grid', picture: 'Tracing picture', mapPic: 'Campus picture' };
 const SMALL = ['point', 'lamp', 'tree', 'bench', 'bin'];          // items you move but don't resize with handles
-const LISTS = { lamp: 'lamps', tree: 'trees', bench: 'benches', bin: 'bins', rock: 'rocks', image: 'mapImages', road: 'roads', path: 'paths', median: 'medians', building: 'buildings' };
+const LISTS = { lamp: 'lamps', tree: 'trees', bench: 'benches', bin: 'bins', rock: 'rocks', image: 'mapImages', road: 'roads', path: 'paths', median: 'medians', building: 'buildings', vehicleRoute: 'vehicleRoutes' };
 const BIN_KINDS = { bin: 'Trash can', binDark: 'Dark trash can', hydrant: 'Fire hydrant' };
 
 // The hand-drawn campus picture: the base you are laying everything out on (its red background is transparent).
@@ -87,11 +89,48 @@ function persist(msg) {
   renderPanel(); draw();
 }
 function saveToFile(msg, local) {
-  if (!CAN_SAVE_FILE) { setSaveState(false); status(local ? `${msg} ✓ (this browser only)` : '⚠ Could not save. Use "Export map file".'); return; }
+  if (!CAN_SAVE_FILE) { setSaveState(false); status(local ? `${msg} (this browser only)` : 'Could not save. Use Export map file.'); return; }
   fetch('api/save-map', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(M) })
-    .then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.error); setSaveState(true); status(`${msg} ✓ saved permanently`); })
-    .catch(() => { setSaveState(false); status(local ? `${msg} ✓ (this browser only)` : '⚠ Could not save. Use "Export map file".'); });
+    .then(r => r.json()).then(j => { if (!j.ok) throw new Error(j.error); setSaveState(true); status(`${msg} - saved to js/custom_map.js`); })
+    .catch(() => { setSaveState(false); status(local ? `${msg} (this browser only)` : 'Could not save. Use Export map file.'); });
 }
+
+function saveToFileNow(msg) {
+  M.savedAt = Date.now(); M.layoutVersion = LAYOUT_VERSION;
+  let local = true;
+  try { localStorage.setItem(MAP_KEY, JSON.stringify(M)); } catch (e) { local = false; }
+  try { localStorage.setItem('mvsr_custom_map_ping', String(Date.now())); } catch (e) {}
+  try { new BroadcastChannel('mvsr_map').postMessage({ type: 'saved', at: M.savedAt }); } catch (e) {}
+  status(`${msg} ...saving`);
+  clearTimeout(saveT);
+  if (!CAN_SAVE_FILE) {
+    setSaveState(false);
+    if (local) downloadMapJs();
+    status(local ? `${msg} (downloaded custom_map.js - replace js/custom_map.js)` : 'Could not save. Use Export map file.');
+    renderPanel(); draw();
+    return;
+  }
+  fetch('api/save-map', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(M) })
+    .then(r => r.json()).then(j => {
+      if (!j.ok) throw new Error(j.error);
+      setSaveState(true);
+      status(`${msg} - saved to js/custom_map.js`);
+      renderPanel(); draw();
+    })
+    .catch(() => {
+      setSaveState(false);
+      if (local) downloadMapJs();
+      status(local ? `${msg} (saved in browser; downloaded custom_map.js)` : 'Could not save. Use Export map file.');
+      renderPanel(); draw();
+    });
+}
+
+function downloadMapJs() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([mapJsText()], { type: 'application/javascript' }));
+  a.download = 'custom_map.js'; a.click(); URL.revokeObjectURL(a.href);
+}
+
 function setSaveState(ok) {
   fileOk = ok;
   const el = $('#savestate'); if (!el) return;
@@ -145,14 +184,39 @@ function ref(s) {
   }
   return null;
 }
+function lampVisual(l, im, scale) {
+  const double = !!l.double || l.side === 'T' || l.side === 'B';
+  const width = im.naturalWidth || 8, height = im.naturalHeight || 28;
+  const flip = !double && l.side === 'R';
+  const poleX = double ? width / 2 : 0.5;
+  const sourcePoleX = flip ? width - poleX : poleX;
+  const centerX = l.x - (sourcePoleX - width / 2) * scale;
+  return { x: centerX - width * scale / 2, y: l.y + 1 - height * scale, w: width * scale, h: height * scale, centerX, flip };
+}
 // Bounding box drawn/hit-tested for an item (points get a fixed-size box around their spot).
+function routeBounds(o) {
+  const pts = (o && o.points) || [];
+  if (!pts.length) return { x: 0, y: 0, w: 1, h: 1 };
+  let minX=pts[0].x,maxX=pts[0].x,minY=pts[0].y,maxY=pts[0].y;
+  for (const p of pts) { if (p.x<minX) minX=p.x; if (p.x>maxX) maxX=p.x; if (p.y<minY) minY=p.y; if (p.y>maxY) maxY=p.y; }
+  return { x:minX-8, y:minY-8, w:Math.max(16,maxX-minX+16), h:Math.max(16,maxY-minY+16) };
+}
+function distSeg(px,py,ax,ay,bx,by){
+  const dx=bx-ax, dy=by-ay, len2=dx*dx+dy*dy||1; let t=((px-ax)*dx+(py-ay)*dy)/len2; t=Math.max(0,Math.min(1,t));
+  const x=ax+dx*t, y=ay+dy*t; return Math.hypot(px-x,py-y);
+}
+function hitRoute(o, wx, wy, tol=10){
+  const pts=(o&&o.points)||[]; if (pts.length<2) return pts.some(p=>Math.hypot(p.x-wx,p.y-wy)<=tol);
+  for (let i=1;i<pts.length;i++) if (distSeg(wx,wy,pts[i-1].x,pts[i-1].y,pts[i].x,pts[i].y)<=tol) return true;
+  return false;
+}
 function box(s) {
   const o = ref(s); if (!o) return null;
+  if (s.type === 'vehicleRoute') return routeBounds(o);
   if (s.type === 'lamp') {
     const double = o.double || o.side === 'T' || o.side === 'B';
     const im = EDITOR_LAMP_IMAGES[double ? 'double' : 'single'];
-    const w = Math.max(20, (im.naturalWidth || 8) * 3), h = Math.max(84, (im.naturalHeight || 28) * 3);
-    return { x: o.x - w / 2, y: o.y - h, w, h };
+    return lampVisual(o, im, 3);
   }
   if (s.type === 'tree') { const k = o.s || 1; return { x: o.x - 36 * k, y: o.y - 115 * k, w: 72 * k, h: 120 * k }; }
   if (s.type === 'bench') return o.rot ? { x: o.x - 2, y: o.y - 27, w: 22, h: 54 } : { x: o.x - 2, y: o.y - 8, w: 54, h: 22 };
@@ -164,9 +228,9 @@ function box(s) {
   if (s.key === 'fountain') return { x: o.x - 62, y: o.y - 45, w: 124, h: 80 };
   return { x: o.x - 6, y: o.y - 50, w: 62, h: 56 };   // notice board
 }
-const resizable = (s) => s && !SMALL.includes(s.type);
+const resizable = (s) => s && (!SMALL.includes(s.type) || isBackGate(s));
 const rotatable = (s) => s && !['point', 'lamp', 'tree', 'bin', 'rock', 'image'].includes(s.type);
-const deletable = (s) => s && (['road', 'path', 'median', 'lamp', 'tree', 'bench', 'bin', 'rock', 'image'].includes(s.type) || (s.type === 'building' && !CORE_IDS.includes(ref(s).id)));
+const deletable = (s) => s && (['road', 'path', 'median', 'lamp', 'tree', 'bench', 'bin', 'rock', 'image', 'vehicleRoute'].includes(s.type) || (s.type === 'building' && !CORE_IDS.includes(ref(s).id)));
 function label(s) {
   const o = ref(s);
   switch (s.type) {
@@ -174,6 +238,7 @@ function label(s) {
     case 'road': return `Road ${s.key + 1}`;
     case 'path': return `Paved plaza ${s.key + 1}`;
     case 'median': return `Green divider ${s.key + 1}`;
+    case 'vehicleRoute': return (o && o.name) || `Vehicle route ${s.key + 1}`;
     case 'area': return AREA_NAMES[s.key] || s.key;
     case 'zone': return ZONE_NAMES[s.key] || s.key;
     case 'point': return POINT_NAMES[s.key];
@@ -330,6 +395,33 @@ function draw() {
     M.medians.forEach((r) => { g.fillStyle = 'rgba(64,143,54,0.55)'; roundedRectPath(r, medianRadius(r)); g.fill(); g.strokeStyle = '#1e4d1c'; g.lineWidth = 2; g.stroke(); });
     g.setLineDash([]); g.restore(); }
   if (show.paths) { g.save(); g.globalAlpha = 0.8; M.paths.forEach((p) => { g.fillStyle = '#cdb79e'; rectPath(p); g.fill(); g.strokeStyle = 'rgba(90,60,30,0.4)'; g.lineWidth = 1; g.stroke(); }); g.restore(); }
+
+  // vehicle routes (freehand, independent of roads) - traffic can follow these
+  if (Array.isArray(M.vehicleRoutes)) {
+    g.save();
+    M.vehicleRoutes.forEach((r, i) => {
+      const pts = r.points || []; if (pts.length < 2) return;
+      const active = sel && sel.type === 'vehicleRoute' && sel.key === i;
+      g.strokeStyle = active ? '#ffcc00' : 'rgba(0,180,255,0.85)';
+      g.lineWidth = active ? 5 : 4;
+      g.setLineDash(active ? [] : [10, 6]);
+      g.beginPath(); g.moveTo(...toScreen(pts[0].x, pts[0].y));
+      for (let k=1;k<pts.length;k++) g.lineTo(...toScreen(pts[k].x, pts[k].y));
+      if (r.loop && pts.length>2) g.closePath();
+      g.stroke(); g.setLineDash([]);
+      // direction arrows
+      g.fillStyle = active ? '#ffcc00' : 'rgba(0,180,255,0.95)';
+      for (let k=8;k<pts.length;k+=14){
+        const a=pts[k-1], b=pts[k], ang=Math.atan2(b.y-a.y,b.x-a.x); const [x,y]=toScreen(b.x,b.y);
+        g.save(); g.translate(x,y); g.rotate(ang); g.beginPath(); g.moveTo(6,0); g.lineTo(-5,4); g.lineTo(-5,-4); g.closePath(); g.fill(); g.restore();
+      }
+      const [lx,ly]=toScreen(pts[0].x, pts[0].y);
+      g.fillStyle='#001018'; g.fillRect(lx-2,ly-14,Math.max(34,(r.name||'Route').length*7),16);
+      g.fillStyle='#9ff'; g.font='bold 11px sans-serif'; g.fillText((r.name||'Route') + (r.gate==='back'?' [back]':' [main]'), lx+2, ly-2);
+      for (const p of pts){ const [px,py]=toScreen(p.x,p.y); g.fillStyle=active?'#fff':'rgba(255,255,255,0.7)'; g.fillRect(px-2,py-2,4,4); }
+    });
+    g.restore();
+  }
   if (show.buildings) M.buildings.forEach((b) => {
     const P = buildingParts(b);
     g.save(); g.globalAlpha = 0.85;   // slightly see-through, so the picture's roads under a building stay visible
@@ -373,17 +465,23 @@ function draw() {
   if (show.lamps) M.lamps.forEach((l) => {
     const double = l.double || l.side === 'T' || l.side === 'B';
     const im = EDITOR_LAMP_IMAGES[double ? 'double' : 'single'];
-    const [lx, ly] = toScreen(l.x, l.y + 1);
+    const visual = lampVisual(l, im, 3);
+    const [lx, ly] = toScreen(visual.centerX, l.y + 1);
     if (im.complete && im.naturalWidth) {
-      const w = im.naturalWidth * 3 * view.s, h = im.naturalHeight * 3 * view.s;
+      const w = visual.w * view.s, h = visual.h * view.s;
       g.save(); g.imageSmoothingEnabled = false;
-      if (!double && l.side === 'L') {
+      if (visual.flip) {
         g.translate(lx, 0); g.scale(-1, 1); g.drawImage(im, -w / 2, ly - h, w, h);
       } else g.drawImage(im, lx - w / 2, ly - h, w, h);
       g.restore();
     } else {
       g.strokeStyle = '#2b2d42'; g.lineWidth = Math.max(1.5, 4 * view.s); g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx, ly - 70 * view.s); g.stroke();
-      g.fillStyle = '#ffe066'; g.beginPath(); g.arc(lx, ly - 72 * view.s, Math.max(3, 7 * view.s), 0, 7); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke();
+      const headY = ly - 72 * view.s, headOffsets = double ? [-14, 14] : [l.side === 'R' ? -14 : 14];
+      g.strokeStyle = '#2b2d42'; g.lineWidth = Math.max(1.5, 3 * view.s);
+      for (const offset of headOffsets) { g.beginPath(); g.moveTo(lx, headY + 2 * view.s); g.lineTo(lx + offset * view.s, headY); g.stroke(); }
+      g.fillStyle = '#ffe066';
+      for (const offset of headOffsets) { g.beginPath(); g.arc(lx + offset * view.s, headY, Math.max(3, 7 * view.s), 0, 7); g.fill(); }
+      g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke();
     }
   });
   if (show.zones) for (const k of Object.keys(M.zones)) {
@@ -412,7 +510,7 @@ function draw() {
   if (sel && ref(sel)) {
     const b = box(sel);
     g.strokeStyle = '#ff006e'; g.lineWidth = 3; rectPath(b); g.stroke();
-    if (resizable(sel)) for (const h of handles(b)) { g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.fillRect(h.sx - 6, h.sy - 6, 12, 12); g.strokeRect(h.sx - 6, h.sy - 6, 12, 12); }
+    if (resizable(sel)) for (const h of handles(b, sel)) { g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.fillRect(h.sx - 6, h.sy - 6, 12, 12); g.strokeRect(h.sx - 6, h.sy - 6, 12, 12); }
     const dh = doorHandle();
     if (dh) {   // the round "door" handle: drag it around the building to move the entrance
       const [mx, my] = toScreen(dh.d.x - dh.d.ox * 20, dh.d.y - dh.d.oy * 20);
@@ -428,8 +526,14 @@ function draw() {
   }
   drawWorldResizeHandles();
 }
-function handles(b) {
+function handles(b, item = sel) {
   const [x, y] = toScreen(b.x, b.y), w = b.w * view.s, h = b.h * view.s;
+  if (isBackGate(item)) {
+    const gi = gateGeo('backGate');
+    return gi.horiz
+      ? [{ k: 'w', sx: x, sy: y + h / 2 }, { k: 'e', sx: x + w, sy: y + h / 2 }]
+      : [{ k: 'n', sx: x + w / 2, sy: y }, { k: 's', sx: x + w / 2, sy: y + h }];
+  }
   return [
     { k: 'nw', sx: x, sy: y }, { k: 'n', sx: x + w / 2, sy: y }, { k: 'ne', sx: x + w, sy: y },
     { k: 'e', sx: x + w, sy: y + h / 2 }, { k: 'se', sx: x + w, sy: y + h }, { k: 's', sx: x + w / 2, sy: y + h },
@@ -452,10 +556,14 @@ function placeDoor(b, wx, wy, free) {
   t = Math.min(0.9, Math.max(0.1, free ? t : Math.round(t * 20) / 20));
   b.door = side; b.doorAt = Math.round(t * 100) / 100;
 }
-// The main gate moves freely around the map; the back gate remains on a boundary wall.
+// The main gate moves freely; the back gate starts on a boundary but can be detached by dragging.
 function placeGate(wx, wy, free, key = 'gate') {
   if (key === 'gate') {
     moveMainGate(wx, wy, M.gate.side);
+    return;
+  }
+  if (key === 'backGate') {
+    moveBackGate(snapV(wx, free), snapV(wy, free));
     return;
   }
   const W = M.world.w, H = M.world.h;
@@ -471,6 +579,11 @@ function moveMainGate(x, y, side = M.gate.side) {
   M.gate.y = Math.min(H, Math.max(0, y));
   syncGateZone();
 }
+function moveBackGate(x, y) {
+  M.backGate.free = true;
+  M.backGate.x = Math.min(M.world.w, Math.max(0, x));
+  M.backGate.y = Math.min(M.world.h, Math.max(0, y));
+}
 function syncGateZone() {
   const W = M.world.w, H = M.world.h, z = M.zones.gate, gi = gateInfo(M.gate, W, H);
   if (!z) return;
@@ -479,6 +592,7 @@ function syncGateZone() {
 }
 function setGate(side, at, key = 'gate') {
   const W = M.world.w, H = M.world.h, horiz = side === 'N' || side === 'S', o = M[key];
+  if (key === 'backGate' && o.free === true) { o.side = side; return; }
   o.side = side;
   if (horiz) o.x = Math.min(W, Math.max(0, at)); else o.y = Math.min(H, Math.max(0, at));
   if (key !== 'gate') return;
@@ -493,6 +607,7 @@ function hit(wx, wy) {
   const tests = [];
   if (show.points) for (const k of ['notice', 'fountain', 'gate', 'backGate']) tests.push({ type: 'point', key: k });
   if (show.mapImages) M.mapImages.forEach((_, i) => tests.push({ type: 'image', key: i }));
+  if (Array.isArray(M.vehicleRoutes)) M.vehicleRoutes.forEach((_, i) => tests.push({ type: 'vehicleRoute', key: i }));
   if (show.rocks) M.rocks.forEach((_, i) => tests.push({ type: 'rock', key: i }));
   if (show.lamps) M.lamps.forEach((_, i) => tests.push({ type: 'lamp', key: i }));
   if (show.bins) M.bins.forEach((_, i) => tests.push({ type: 'bin', key: i }));
@@ -514,6 +629,7 @@ function hit(wx, wy) {
 
 // ── Mouse ────────────────────────────────────────────────────
 let drag = null;
+let drawRoute = null;        // { index, lastX, lastY } while drawing a vehicle route
 const snapV = (v, free) => { const s = +$('#snap').value; return free || s <= 1 ? Math.round(v) : Math.round(v / s) * s; };
 function mpos(e) { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 function translateMap(dx, dy) {
@@ -530,20 +646,26 @@ cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('mousedown', (e) => {
   const [sx, sy] = mpos(e), [wx, wy] = toWorld(sx, sy);
   if (e.button === 2 || e.button === 1) { drag = { kind: 'pan', sx, sy, vx: view.x, vy: view.y }; return; }
+  if (drawRoute) {
+    const r = M.vehicleRoutes[drawRoute.index];
+    if (r) { r.points.push({ x: Math.round(wx), y: Math.round(wy) }); drawRoute.lastX = wx; drawRoute.lastY = wy; drag = { kind: 'draw-route' }; renderPanel(); draw(); }
+    return;
+  }
   const worldHandle = hitWorldResizeHandle(sx, sy);
   if (worldHandle) { drag = { kind: 'world-resize', edge: worldHandle.edge, sx, sy, applied: 0, moved: false }; return; }
   if (refMode && refPic.src) { drag = { kind: 'ref', wx, wy, ox: refPic.x, oy: refPic.y }; return; }
   const dh = doorHandle();
   if (dh && Math.hypot(dh.sx - sx, dh.sy - sy) <= 13) { drag = { kind: 'door', moved: false }; return; }
   if (sel && resizable(sel)) {
-    const h = handles(box(sel)).find(h => Math.abs(h.sx - sx) <= 8 && Math.abs(h.sy - sy) <= 8);
-    if (h) { drag = { kind: 'resize', h: h.k, wx, wy, o: { ...ref(sel) }, moved: false }; return; }
+    const h = handles(box(sel), sel).find(h => Math.abs(h.sx - sx) <= 8 && Math.abs(h.sy - sy) <= 8);
+    if (h) { drag = { kind: 'resize', h: h.k, wx, wy, o: { ...ref(sel) }, gate: isBackGate(sel) ? gateGeo('backGate') : null, moved: false }; return; }
   }
   const s = hit(wx, wy);
   if (s) {
     sel = s; renderPanel();
     const o = ref(s);
-    drag = { kind: 'move', wx, wy, sx, sy, ox: o.x, oy: o.y, moved: false };
+    const b = (sel.type === 'vehicleRoute') ? routeBounds(o) : o;
+    drag = { kind: 'move', wx, wy, sx, sy, ox: b.x, oy: b.y, moved: false };
   } else {
     sel = null; renderPanel();
     drag = { kind: 'pan', sx, sy, vx: view.x, vy: view.y };
@@ -557,7 +679,7 @@ window.addEventListener('mousemove', (e) => {
     let cur = refMode ? 'move' : 'default';
     const wh = !refMode && hitWorldResizeHandle(sx, sy);
     if (wh) cur = wh.edge === 'n' || wh.edge === 's' ? 'ns-resize' : 'ew-resize';
-    if (!refMode && sel && resizable(sel)) { const h = handles(box(sel)).find(h => Math.abs(h.sx - sx) <= 8 && Math.abs(h.sy - sy) <= 8); if (h) cur = CURSORS[h.k]; }
+    if (!refMode && sel && resizable(sel)) { const h = handles(box(sel), sel).find(h => Math.abs(h.sx - sx) <= 8 && Math.abs(h.sy - sy) <= 8); if (h) cur = CURSORS[h.k]; }
     const dh = !refMode && doorHandle(); if (dh && Math.hypot(dh.sx - sx, dh.sy - sy) <= 13) cur = 'grab';
     if (!refMode && cur === 'default' && hit(wx, wy)) cur = 'grab';
     cv.style.cursor = cur; return;
@@ -565,6 +687,12 @@ window.addEventListener('mousemove', (e) => {
   if (e.buttons === 0) { endDrag(); return; }   // the button was released outside the window: never keep dragging
   const free = e.altKey;
   if (drag.kind === 'pan') { view.x = drag.vx - (sx - drag.sx) / view.s; view.y = drag.vy - (sy - drag.sy) / view.s; draw(); return; }
+  if (drag.kind === 'draw-route') {
+    const r = M.vehicleRoutes[drawRoute && drawRoute.index]; if (!r) return;
+    const last = r.points[r.points.length - 1];
+    if (!last || Math.hypot(wx - last.x, wy - last.y) >= 18) { r.points.push({ x: Math.round(wx), y: Math.round(wy) }); draw(); }
+    return;
+  }
   if (drag.kind === 'ref') { refPic.x = Math.round(drag.ox + wx - drag.wx); refPic.y = Math.round(drag.oy + wy - drag.wy); syncRefInputs(); draw(); return; }
   if (drag.kind === 'world-resize') {
     const direction = drag.edge === 'n' || drag.edge === 'w' ? -1 : 1;
@@ -592,29 +720,62 @@ window.addEventListener('mousemove', (e) => {
     if (!drag.moved && Math.hypot(sx - drag.sx, sy - drag.sy) < 4) return;   // a plain click never nudges anything
     drag.moved = true;
     if (isGate(sel)) { placeGate(wx, wy, free, sel.key); renderPanel(); draw(); return; }
+    if (sel.type === 'vehicleRoute') {
+      const r = ref(sel); const pts = r.points || [];
+      const ox = drag.ox, oy = drag.oy;
+      const nx = snapV(ox + dx, free), ny = snapV(oy + dy, free);
+      const ddx = nx - ox, ddy = ny - oy;
+      if (ddx || ddy) { r.points = pts.map(p => ({ x: p.x + ddx, y: p.y + ddy })); drag.ox = nx; drag.oy = ny; }
+      draw(); return;
+    }
     o.x = snapV(drag.ox + dx, free);
     o.y = snapV(drag.oy + dy, free);
   } else if (drag.kind === 'resize') {
-    const s = drag.o, MIN = 20;
-    let x0 = s.x, y0 = s.y, x1 = s.x + s.w, y1 = s.y + s.h;
-    if (drag.h.includes('w')) x0 = Math.min(snapV(s.x + dx, free), x1 - MIN);
-    if (drag.h.includes('e')) x1 = Math.max(snapV(s.x + s.w + dx, free), x0 + MIN);
-    if (drag.h.includes('n')) y0 = Math.min(snapV(s.y + dy, free), y1 - MIN);
-    if (drag.h.includes('s')) y1 = Math.max(snapV(s.y + s.h + dy, free), y0 + MIN);
-    // keep a building's roof the same share of its depth (height for N/S-facing, width for E/W-facing)
-    if (sel.type === 'building') {
-      const sideways = s.face === 'E' || s.face === 'W', was = sideways ? s.w : s.h, now = sideways ? x1 - x0 : y1 - y0;
-      if (was) o.roof = Math.round((s.roof || 0) * now / was);
+    if (isBackGate(sel)) {
+      const original = drag.gate, span = original.horiz ? 220 : 250;
+      const direction = original.horiz ? (drag.h === 'e' ? 1 : -1) : (drag.h === 's' ? 1 : -1);
+      const pointerDelta = original.horiz ? dx : dy;
+      const max = maxBackGateWidth(o, M.world.w, M.world.h);
+      const width = Math.min(max, Math.max(100, snapV(original.width + direction * pointerDelta * 230 / span, free)));
+      const movedSpan = (width - original.width) * span / 230;
+      o.width = width;
+      if (original.horiz) o.x = original.at + direction * movedSpan / 2;
+      else o.y = original.at + direction * movedSpan / 2;
+      const normalized = gateGeo('backGate');
+      if (original.horiz) o.x = normalized.at;
+      else o.y = normalized.at;
+      drag.moved = width !== original.width;
+    } else {
+      const s = drag.o, MIN = 20;
+      let x0 = s.x, y0 = s.y, x1 = s.x + s.w, y1 = s.y + s.h;
+      if (drag.h.includes('w')) x0 = Math.min(snapV(s.x + dx, free), x1 - MIN);
+      if (drag.h.includes('e')) x1 = Math.max(snapV(s.x + s.w + dx, free), x0 + MIN);
+      if (drag.h.includes('n')) y0 = Math.min(snapV(s.y + dy, free), y1 - MIN);
+      if (drag.h.includes('s')) y1 = Math.max(snapV(s.y + s.h + dy, free), y0 + MIN);
+      // keep a building's roof the same share of its depth (height for N/S-facing, width for E/W-facing)
+      if (sel.type === 'building') {
+        const sideways = s.face === 'E' || s.face === 'W', was = sideways ? s.w : s.h, now = sideways ? x1 - x0 : y1 - y0;
+        if (was) o.roof = Math.round((s.roof || 0) * now / was);
+      }
+      o.x = x0; o.y = y0; o.w = x1 - x0; o.h = y1 - y0;
+      if (sel.type === 'median') o.radius = Math.min(medianRadius(s), Math.min(o.w, o.h) / 2);
+      drag.moved = true;
     }
-    o.x = x0; o.y = y0; o.w = x1 - x0; o.h = y1 - y0;
-    if (sel.type === 'median') o.radius = Math.min(medianRadius(s), Math.min(o.w, o.h) / 2);
-    drag.moved = true;
   }
   renderSelFields(); draw();
 });
 function endDrag() {
   if (!drag) return;
   const d = drag; drag = null;
+  if (d.kind === 'draw-route') {
+    const r = M.vehicleRoutes[drawRoute && drawRoute.index];
+    if (r && r.points.length < 2) M.vehicleRoutes.splice(drawRoute.index, 1);
+    else commit('Drew vehicle route');
+    drawRoute = null;
+    if (sel && sel.type === 'vehicleRoute' && sel.key >= M.vehicleRoutes.length) sel = null;
+    renderPanel(); draw();
+    return;
+  }
   if (d.kind === 'ref') saveRef();
   else if (d.kind === 'world-resize' && d.moved) {
     if (refPic.src) saveRef();
@@ -776,8 +937,18 @@ function renderPanel() {
   if (!sel || !ref(sel)) { el.innerHTML = '<p class="muted">Nothing selected. Click anything on the map.</p>'; return; }
   const o = ref(sel);
   const kind = { building: 'Building', road: 'Road', path: 'Paved plaza', area: 'Area', zone: 'NPC hangout spot', point: 'Landmark' }[sel.type];
-  const itemKind = { rock: 'Rock', image: 'Image' }[sel.type];
+  const itemKind = { rock: 'Rock', image: 'Image', vehicleRoute: 'Vehicle route' }[sel.type];
   let h = `<div style="font-weight:bold;font-size:15px">${esc(label(sel))}<span class="tag">${kind || itemKind || 'Map item'}</span></div>`;
+  if (sel.type === 'vehicleRoute') {
+    const o = ref(sel);
+    h += `<div class="grid2" style="margin-top:6px">
+      <div class="field full">Name<input type="text" data-k="name" value="${esc(o.name||'Route')}"></div>
+      <div class="field"><label>Gate</label><select data-k="gate"><option value="main" ${o.gate!=='back'?'selected':''}>Main gate</option><option value="back" ${o.gate==='back'?'selected':''}>Back gate</option></select></div>
+      <div class="field"><label>Loop</label><select data-k="loop"><option value="no" ${!o.loop?'selected':''}>No</option><option value="yes" ${o.loop?'selected':''}>Yes</option></select></div>
+    </div>
+    <p class="muted" style="margin-top:6px">Points: ${(o.points||[]).length}. Drag to move whole route. Use ?Extend route? then drag on map to add points.</p>
+    <div class="row" style="margin-top:6px"><button id="route-extend">Extend route</button><button id="route-reverse">Reverse</button><button id="route-clear">Clear points</button></div>`;
+  }
   if (sel.type === 'building') {
     h += `<div class="grid2" style="margin-top:6px">
       <div class="field full">Name<input type="text" data-k="name" value="${esc(o.name)}"></div>
@@ -803,14 +974,16 @@ function renderPanel() {
   } else if (sel.type === 'point') {
     if (isGate(sel)) {
       const gi = gateGeo(sel.key);
-      h += `<div class="field full" style="margin-top:6px">${sel.key === 'gate' ? 'Which way does the front gate face?' : 'Which wall is the back gate on?'}</div>${compass(gi.side, 'gate')}
-        ${sel.key === 'gate'
-          ? `<div class="grid2" style="margin-top:6px"><div class="field">Map X<input type="number" id="gate-x" value="${Math.round(gi.x)}" min="0" max="${M.world.w}"></div><div class="field">Map Y<input type="number" id="gate-y" value="${Math.round(gi.y)}" min="0" max="${M.world.h}"></div></div>`
+      const freeBackGate = sel.key === 'backGate' && gi.freePosition;
+      h += `<div class="field full" style="margin-top:6px">${sel.key === 'gate' ? 'Which way does the front gate face?' : freeBackGate ? 'Which way does the back gate face?' : 'Which wall is the back gate on?'}</div>${compass(gi.side, 'gate')}
+        ${sel.key === 'gate' || freeBackGate
+          ? `<div class="grid2" style="margin-top:6px"><div class="field">Map X<input type="number" id="${freeBackGate ? 'back-gate-x' : 'gate-x'}" value="${Math.round(gi.x)}" min="0" max="${M.world.w}"></div><div class="field">Map Y<input type="number" id="${freeBackGate ? 'back-gate-y' : 'gate-y'}" value="${Math.round(gi.y)}" min="0" max="${M.world.h}"></div></div>`
           : `<div class="field" style="margin-top:6px">Position along wall<input type="number" id="gate-at" value="${gi.at}" step="10" min="150" max="${gi.horiz ? M.world.w - 150 : M.world.h - 150}"></div>`}
         ${sel.key === 'gate' && gi.horiz ? `<div class="field" style="margin-top:6px">Front gate image width<input type="number" id="gate-width" value="${Math.round(gi.width)}" min="100" max="900" step="10"></div>`
-          : sel.key === 'backGate' ? `<div class="field" style="margin-top:6px">Back gate image width<input type="number" id="back-gate-width" value="${Math.round(gi.width)}" min="100" max="500" step="10"></div>` : ''}
+          : sel.key === 'backGate' ? `<div class="field" style="margin-top:6px">Back gate width<input type="number" id="back-gate-width" value="${Math.round(gi.width)}" min="100" max="${maxBackGateWidth(o, M.world.w, M.world.h)}" step="10"></div>` : ''}
         <p class="muted">${sel.key === 'gate' ? 'Drag the front gate anywhere on the map, or enter map X and Y. The boundary wall stays intact when the gate is moved inside.'
-          : 'College buses, staff cars and bikes come in through the main gate or this back gate. Put it where a road meets the wall; set its image width to resize it.'}</p>`;
+          : freeBackGate ? 'Drag the back gate anywhere on the map, or enter map X and Y. Use the compass buttons to change its facing; the boundary wall stays intact.'
+            : 'College buses, staff cars and bikes come in through the main gate or this back gate. Put it where a road meets the wall, or drag it anywhere on the map.'}</p>`;
     } else h += `<div class="grid2" style="margin-top:6px">${numField('x', 'x', o)}${numField('y', 'y', o)}</div>`;
   } else if (sel.type === 'lamp' || sel.type === 'bench' || sel.type === 'bin') {
     h += `<div class="grid2" style="margin-top:6px">${numField('x', 'x', o)}${numField('y', 'y', o)}</div>`;
@@ -840,7 +1013,8 @@ function renderPanel() {
   el.querySelectorAll('[data-k]').forEach(inp => {
     const k = inp.dataset.k;
     const apply = () => {
-      const v = inp.type === 'number' || inp.type === 'range' || k === 'floors' ? +inp.value : inp.value;
+      let v = inp.type === 'number' || inp.type === 'range' || k === 'floors' ? +inp.value : inp.value;
+      if (sel.type === 'vehicleRoute' && k === 'loop') v = inp.value === 'yes';
       if ((inp.type === 'number') && !Number.isFinite(v)) return;
       if ((k === 'w' || k === 'h') && v < 20) return;
       if (sel.type === 'median' && k === 'radius' && (v < 0 || v > Math.min(o.w, o.h) / 2)) { status("Corner radius must be between 0 and half the divider's shortest side."); return; }
@@ -863,6 +1037,7 @@ function renderPanel() {
       commit(`${label(sel)}: front wall now faces ${SIDE_NAMES[side]}`);
     }
     else if (sel.key === 'gate') { const gi = gateGeo(sel.key); moveMainGate(gi.x, gi.y, side); commit(`Turned the front gate to face ${SIDE_NAMES[side]}`); }
+    else if (M.backGate.free === true) { setGate(side, 0, sel.key); commit(`Turned the back gate to face ${SIDE_NAMES[side]}`); }
     else { const gi = gateGeo(sel.key); setGate(side, side === 'N' || side === 'S' ? (gi.horiz ? gi.at : M.world.w / 2) : (gi.horiz ? M.world.h / 2 : gi.at), sel.key); commit(`${POINT_NAMES[sel.key]} moved to the ${SIDE_NAMES[side]} wall`); }
   });
   const da = $('#door-at');
@@ -881,6 +1056,15 @@ function renderPanel() {
     if (gx) gx.onchange = updateMainGate;
     if (gy) gy.onchange = updateMainGate;
   }
+  const bgx = $('#back-gate-x'), bgy = $('#back-gate-y');
+  if (bgx || bgy) {
+    const updateBackGate = () => {
+      const x = +(bgx ? bgx.value : M.backGate.x), y = +(bgy ? bgy.value : M.backGate.y);
+      if (Number.isFinite(x) && Number.isFinite(y)) { moveBackGate(x, y); commit('Moved the back gate'); }
+    };
+    if (bgx) bgx.onchange = updateBackGate;
+    if (bgy) bgy.onchange = updateBackGate;
+  }
   const gw = $('#gate-width');
   if (gw) gw.onchange = () => {
     const v = +gw.value;
@@ -890,8 +1074,9 @@ function renderPanel() {
   const bgw = $('#back-gate-width');
   if (bgw) bgw.onchange = () => {
     const v = +bgw.value;
-    if (Number.isFinite(v) && v >= 100 && v <= 500) { o.width = v; commit('Resized the back gate'); }
-    else { bgw.value = Math.round(gateGeo('backGate').width); status('Back gate width must be between 100 and 500.'); }
+    const max = maxBackGateWidth(o, M.world.w, M.world.h);
+    if (Number.isFinite(v) && v >= 100 && v <= max) { o.width = v; commit('Resized the back gate'); }
+    else { bgw.value = Math.round(gateGeo('backGate').width); status(`Back gate width must be between 100 and ${max}.`); }
   };
   const collision = $('#item-collision');
   if (collision) collision.onchange = () => {
@@ -920,6 +1105,10 @@ function renderPanel() {
 function renderSelFields() {
   if (!sel) return; const o = ref(sel);
   $('#selbox').querySelectorAll('input[type=number][data-k]').forEach(inp => { if (document.activeElement !== inp) inp.value = Math.round(o[inp.dataset.k] || 0); });
+  if (isBackGate(sel)) {
+    const width = $('#back-gate-width');
+    if (width && document.activeElement !== width) width.value = Math.round(gateGeo('backGate').width);
+  }
   if (sel.type === 'median') {
     const radius = $('#selbox input[type=range][data-k="radius"]');
     if (radius) { radius.max = Math.floor(Math.min(o.w, o.h) / 2); radius.value = Math.round(medianRadius(o)); $('#median-radius-value').textContent = Math.round(medianRadius(o)); }
@@ -962,17 +1151,34 @@ function initControls() {
   }
   $('#snap').onchange = draw;
   $('#b-undo').onclick = undo; $('#b-redo').onclick = redo;
+  $('#b-save').onclick = () => { saveToFileNow('Saved'); };
+  $('#b-copy').onclick = async () => {
+    M.savedAt = Date.now(); M.layoutVersion = LAYOUT_VERSION;
+    try { localStorage.setItem(MAP_KEY, JSON.stringify(M)); } catch (e) {}
+    const txt = mapJsText();
+    try { await navigator.clipboard.writeText(txt); status('Copied custom_map.js code to clipboard.'); }
+    catch (e) { downloadMapJs(); status('Clipboard blocked; downloaded custom_map.js instead.'); }
+  };
   $('#b-play').onclick = () => {
     M.savedAt = Date.now(); M.layoutVersion = LAYOUT_VERSION;
     try { localStorage.setItem(MAP_KEY, JSON.stringify(M)); } catch (e) { /* ignore */ }
     const go = () => { location.href = 'index.html'; };
-    if (!CAN_SAVE_FILE) return go();
-    fetch('api/save-map', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(M) }).then(go, go);
+    if (!CAN_SAVE_FILE) { downloadMapJs(); go(); return; }
+    fetch('api/save-map', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(M) }).then(r=>r.json()).catch(()=>null).then(go);
   };
   $('#add-road-h').onclick = () => addRoad(true);
   $('#add-road-v').onclick = () => addRoad(false);
   $('#add-path').onclick = addPath;
   $('#add-median').onclick = addMedian;
+  $('#add-vehicle-route').onclick = () => {
+    if (!Array.isArray(M.vehicleRoutes)) M.vehicleRoutes = [];
+    const name = `Route ${M.vehicleRoutes.length + 1}`;
+    M.vehicleRoutes.push({ name, gate: 'main', loop: false, points: [] });
+    sel = { type: 'vehicleRoute', key: M.vehicleRoutes.length - 1 };
+    drawRoute = { index: sel.key, lastX: null, lastY: null };
+    status('Drawing vehicle route: click and drag to draw. Release to finish.');
+    renderPanel(); draw();
+  };
   $('#add-building').onclick = addBuilding;
   $('#add-lamp').onclick = () => addPoint('lamp');
   $('#add-tree').onclick = () => addPoint('tree');

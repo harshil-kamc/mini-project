@@ -15,7 +15,7 @@ const snapshotMap = () => JSON.parse(JSON.stringify({
   world: { w: WORLD_W, h: WORLD_H }, buildings: BUILDINGS, roads: ROADS, paths: PATHS, medians: MEDIANS,
   areas: AREAS, zones: ZONES, gate: GATE, fountain: FOUNTAIN, notice: NOTICE,
   lamps: MAP_EXTRAS.lamps, trees: MAP_EXTRAS.trees, benches: MAP_EXTRAS.benches, bins: MAP_EXTRAS.bins,
-  rocks: MAP_EXTRAS.rocks, mapImages: MAP_EXTRAS.mapImages, mapBase: MAP_EXTRAS.mapBase, backGate: MAP_EXTRAS.backGate, layoutVersion: LAYOUT_VERSION,
+  rocks: MAP_EXTRAS.rocks, mapImages: MAP_EXTRAS.mapImages, mapBase: MAP_EXTRAS.mapBase, backGate: MAP_EXTRAS.backGate, vehicleRoutes: MAP_EXTRAS.vehicleRoutes, layoutVersion: LAYOUT_VERSION,
 }));
 const DEFAULT_MAP = snapshotMap();
 const STORY_IDS = ['hostel', 'hostel2', 'canteen', 'audi', 'blockA', 'blockB', 'labs', 'library', 'admin'];   // used by the timetable/quests
@@ -154,7 +154,8 @@ function applyMap(m) {
     const merge = (o, src) => { if (src) Object.assign(o, src); };
     merge(AREAS, m.areas); merge(ZONES, m.zones);
     merge(GATE, m.gate); merge(FOUNTAIN, m.fountain); merge(NOTICE, m.notice);
-    for (const k of ['lamps', 'trees', 'benches', 'bins', 'rocks', 'mapImages']) MAP_EXTRAS[k] = Array.isArray(m[k]) ? m[k] : null;
+    for (const k of ['lamps', 'trees', 'benches', 'bins', 'rocks', 'mapImages', 'vehicleRoutes']) MAP_EXTRAS[k] = Array.isArray(m[k]) ? m[k] : null;
+    MAP_EXTRAS.vehicleRoutes = Array.isArray(m.vehicleRoutes) ? m.vehicleRoutes.filter(r=>r && Array.isArray(r.points) && r.points.length>=2).map(r=>({name:r.name||'Route', points:r.points.map(p=>({x:+p.x||0,y:+p.y||0})), loop:!!r.loop, gate:(r.gate==='back'?'back':'main')})) : null;
     MAP_EXTRAS.mapBase = m.mapBase && typeof m.mapBase === 'object' ? m.mapBase : null;
     MAP_EXTRAS.backGate = m.backGate && SIDES.includes(m.backGate.side) ? m.backGate : null;
     // The story and timetable need these buildings, so they can never go missing.
@@ -241,14 +242,40 @@ function autoBackGate(m) {
   return { side: gi.side === 'W' ? 'E' : 'W', x: 0, y: Math.round(H * 0.45) };
 }
 const getBackGate = () => MAP_EXTRAS.backGate || autoBackGate(snapshotMap());
+function maxBackGateWidth(bg, W, H) {
+  const horiz = ['N', 'S'].includes(bg.side);
+  return Math.max(100, Math.floor(((horiz ? W : H) - 60) * 230 / (horiz ? 220 : 250)));
+}
 function backGateInfo(bg, W, H) {
   const side = SIDES.includes(bg.side) ? bg.side : 'W', horiz = side === 'N' || side === 'S';
-  const width = Math.min(500, Math.max(100, Number.isFinite(+bg.width) && +bg.width > 0 ? +bg.width : 230));
+  const freePosition = bg.free === true;
+  const span = horiz ? W : H, edgeHalf = horiz ? 110 : 125;
+  const width = Math.min(maxBackGateWidth({ side }, W, H), Math.max(100, Number.isFinite(+bg.width) && +bg.width > 0 ? +bg.width : 230));
   const scale = width / 230;
-  const at = Math.round(horiz ? Math.min(W - 150, Math.max(150, bg.x || W / 2)) : Math.min(H - 150, Math.max(150, bg.y || H / 2)));
-  const gap = [at - 85 * scale, at + 85 * scale];
+  const margin = edgeHalf * scale + 30;
+  const requestedAt = Number.isFinite(+(horiz ? bg.x : bg.y)) ? +(horiz ? bg.x : bg.y) : span / 2;
+  const at = Math.round(freePosition ? Math.min(span, Math.max(0, requestedAt)) : Math.min(span - margin, Math.max(margin, requestedAt)));
+  const gap = freePosition ? [] : [at - 85 * scale, at + 85 * scale];
   const inward = { N: [0, 1], S: [0, -1], E: [-1, 0], W: [1, 0] }[side];
-  const o = { side, horiz, at, width, gap, inward, back: true };
+  const o = { side, horiz, at, width, gap, inward, back: true, freePosition, onBoundary: !freePosition };
+  if (freePosition) {
+    const x = Math.round(Math.min(W, Math.max(0, Number.isFinite(+bg.x) ? +bg.x : W / 2)));
+    const y = Math.round(Math.min(H, Math.max(0, Number.isFinite(+bg.y) ? +bg.y : H / 2)));
+    const inside = { x: x + inward[0] * 45 * scale, y: y + inward[1] * 45 * scale };
+    const outside = { x: x - inward[0] * 10 * scale, y: y - inward[1] * 10 * scale };
+    Object.assign(o, {
+      x, y, inside, outside, exit: inside,
+      box: horiz ? { x: x - 110 * scale, y: y - 55 * scale, w: 220 * scale, h: 110 * scale }
+        : { x: x - 40 * scale, y: y - 125 * scale, w: 80 * scale, h: 250 * scale },
+      pillars: horiz
+        ? [{ x: x - 105 * scale, y: y - 12 * scale, w: 20 * scale, h: 24 * scale }, { x: x + 85 * scale, y: y - 12 * scale, w: 20 * scale, h: 24 * scale }]
+        : [{ x: x - 17 * scale, y: y - 105 * scale, w: 34 * scale, h: 20 * scale }, { x: x - 17 * scale, y: y + 85 * scale, w: 34 * scale, h: 20 * scale }],
+      clear: horiz ? { x: x - 140 * scale, y: y - 45 * scale, w: 280 * scale, h: 90 * scale }
+        : { x: x - 40 * scale, y: y - 150 * scale, w: 80 * scale, h: 300 * scale },
+      sortY: y + (horiz ? 30 : 105) * scale,
+    });
+    return o;
+  }
   if (side === 'W') Object.assign(o, { x: 0, y: at, inside: { x: 45 * scale, y: at }, outside: { x: -10 * scale, y: at }, box: { x: 0, y: at - 125 * scale, w: 80 * scale, h: 250 * scale },
     pillars: [{ x: 30 * scale, y: at - 105 * scale, w: 34 * scale, h: 20 * scale }, { x: 30 * scale, y: at + 85 * scale, w: 34 * scale, h: 20 * scale }], sortY: at + 105 * scale });
   else if (side === 'E') Object.assign(o, { x: W, y: at, inside: { x: W - 45 * scale, y: at }, outside: { x: W + 10 * scale, y: at }, box: { x: W - 80 * scale, y: at - 125 * scale, w: 80 * scale, h: 250 * scale },

@@ -56,23 +56,18 @@ const BACK_GATE_CLOSED_IMG = new Image(); BACK_GATE_CLOSED_IMG.src = 'assets/bac
 function drawBackGate(g, bi, alpha = 1) {
   const closed = (typeof gateClosedAt === 'function' && typeof S !== 'undefined' && S) ? gateClosedAt(S.min) : false;
   const img = closed ? BACK_GATE_CLOSED_IMG : BACK_GATE_OPEN_IMG;
-  if (!img || !img.complete || !img.naturalWidth) return;
-  const width = 150;
-  const height = width * (img.naturalHeight / img.naturalWidth);
-  g.save();
-  g.globalAlpha *= alpha;
-  if (bi.horiz) {
-    const cx = bi.at ?? bi.x;
-    const baseY = bi.side === 'N' ? (bi.y + 90) : (bi.y - 6);
-    g.drawImage(img, cx - width / 2, baseY - height, width, height);
-  } else {
-    const x = bi.x + (bi.side === 'W' ? 52 : -52);
-    const y = bi.at ?? bi.y;
-    g.translate(x, y);
-    g.rotate(bi.side === 'W' ? -Math.PI / 2 : Math.PI / 2);
-    g.drawImage(img, -width / 2, -height / 2, width, height);
+  if (img && img.complete && img.naturalWidth) {
+    const h = bi.width, w = h * img.naturalWidth / img.naturalHeight;
+    const scale = bi.width / 230;
+    const cx = bi.horiz ? bi.at : bi.x + (bi.freePosition ? 0 : bi.side === 'W' ? 40 * scale : -40 * scale);
+    const cy = bi.horiz ? bi.y + (bi.freePosition ? 0 : bi.side === 'N' ? 55 * scale : -55 * scale) : bi.at;
+    g.save(); g.globalAlpha *= alpha;
+    g.translate(cx, cy);
+    if (bi.horiz) g.rotate(bi.side === 'N' ? Math.PI / 2 : -Math.PI / 2);
+    g.drawImage(img, -w / 2, -h / 2, w, h);
+    g.restore();
+    return;
   }
-  g.restore();
 }
 
 function gateClosedAt(min) {

@@ -847,7 +847,7 @@ function findTarget() {
       d = Math.hypot(target.p.x - S.x, target.p.y - S.y); range = 40 + TARGET_EXIT_BUFFER;
       current = { ...target, x: target.p.x, y: target.p.y - 34 };
     } else if (target.kind === 'door' && BUILDINGS.includes(target.b)) {
-      const door = doorOf(target.b);
+      const door = doorOf(target.b.id);
       d = Math.hypot(door.x - S.x, door.y - S.y); range = 55 + TARGET_EXIT_BUFFER;
       current = { ...target, x: door.x, y: door.y - 80 };
     } else if (target.kind === 'spot' && SPOTS.includes(target.s)) {
@@ -1901,7 +1901,11 @@ function render(t) {
       gr.addColorStop(0, `rgba(0,0,0,${s})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
       lg.fillStyle = gr; lg.fillRect(x - rr, y - rr, rr * 2, rr * 2);
     };
-    for (const l of LAMPS) for (const hd of (kimg('modern_city') ? mcLampHeads(l) : [{ x: l.x }])) hole(hd.x, l.y - 20, 190, 0.9);   // light pool under each lamp head
+    for (const l of LAMPS) {
+      const heads = lampLightHeads(l), double = heads.length > 1;
+      const centre = heads.reduce((p, h) => ({ x: p.x + h.x / heads.length, y: p.y + h.y / heads.length }), { x: 0, y: 0 });
+      hole(centre.x, centre.y, double ? 210 : 250, double ? 0.68 : 0.8);
+    }
     for (const b of BUILDINGS) { const d = doorOf(b.id); hole(d.x, d.y - 30, 130, 0.8); const wr = buildingParts(b).wallR; hole(wr.x + wr.w / 2, wr.y + wr.h / 2, Math.max(wr.w, wr.h) * 0.9, 0.45); }
     hole(S.x, S.y - 25, 130, 0.6);
     hole(FOUNTAIN.x, FOUNTAIN.y, 120, 0.5);
@@ -1910,11 +1914,13 @@ function render(t) {
     ctx.globalCompositeOperation = 'lighter';
     for (const l of LAMPS) {
       if (!onScreen(l, 100)) continue;
-      const heads = kimg('modern_city') ? mcLampHeads(l) : [kimg('prop_light') ? lampHead(l) : { x: l.x, y: l.y - 72 }];
+      const heads = lampLightHeads(l);
+      const double = heads.length > 1, radius = double ? 50 : 60;
+      const intensity = (double ? 0.2 : 0.5) * dark;
       for (const hd of heads) {
-        const gr = ctx.createRadialGradient(hd.x, hd.y, 0, hd.x, hd.y, 60);
-        gr.addColorStop(0, `rgba(255,220,120,${0.5 * dark})`); gr.addColorStop(1, 'rgba(255,220,120,0)');
-        ctx.fillStyle = gr; ctx.fillRect(hd.x - 60, hd.y - 60, 120, 120);
+        const gr = ctx.createRadialGradient(hd.x, hd.y, 0, hd.x, hd.y, radius);
+        gr.addColorStop(0, `rgba(255,220,120,${intensity})`); gr.addColorStop(1, 'rgba(255,220,120,0)');
+        ctx.fillStyle = gr; ctx.fillRect(hd.x - radius, hd.y - radius, radius * 2, radius * 2);
       }
     }
     ctx.globalCompositeOperation = 'source-over';

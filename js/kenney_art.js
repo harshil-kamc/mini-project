@@ -93,25 +93,36 @@ function paintPixelPavement(g, p, rnd) {
 // ── Street lamps (pixel lamp post; its lamp head hangs to the right) ──
 const LAMP_SCALE = 3;
 const lampHead = (l, im, scale = LAMP_SCALE, double = false) => {
+  const top = l.y + 1 - im.naturalHeight * scale;
   if (double) {
-    const top = l.y + 1 - im.naturalHeight * scale;
     return [
-      { x: l.x - 4.5 * scale, y: top + 4.8 * scale },
-      { x: l.x + 4.5 * scale, y: top + 4.8 * scale },
+      { x: l.x - 4.5 * scale, y: top + 2.5 * scale },
+      { x: l.x + 4.5 * scale, y: top + 2.5 * scale },
     ];
   }
-  return [{ x: l.x + 2.5 * scale, y: l.y - 26 * scale }];
+  return [{ x: l.x + (l.side === 'R' ? -4.5 : 4.5) * scale, y: top + 2.5 * scale }];
 };
+function lampLightHeads(l) {
+  const double = !!l.double || l.side === 'T' || l.side === 'B';
+  const image = kimg(double ? 'prop_light_double' : 'prop_light');
+  if (image) return lampHead(l, image, LAMP_SCALE, double);
+  if (kimg('modern_city')) return mcLampHeads(l);
+  return [{ x: l.x, y: l.y - 72 }];
+}
 function drawPixelLamp(g, l, dark) {
-  const im = kimg('prop_light'); const dbl = kimg('prop_light_double');
-  const useDouble = !!dbl && (l.double || l.side === 'T' || l.side === 'B');
-  const img = useDouble ? dbl : im;
+  const useDouble = !!l.double || l.side === 'T' || l.side === 'B';
+  const img = kimg(useDouble ? 'prop_light_double' : 'prop_light');
   if (!img) return false;
-  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(l.x + 3, l.y, 9, 3, 0, 0, 7); g.fill();
-  drawPixelSprite(g, img, l.x, l.y + 1, LAMP_SCALE, !useDouble && l.side === 'L');
+  const flip = !useDouble && l.side === 'R';
+  const poleX = useDouble ? img.naturalWidth / 2 : 0.5;
+  const sourcePoleX = flip ? img.naturalWidth - poleX : poleX;
+  const centerX = l.x - (sourcePoleX - img.naturalWidth / 2) * LAMP_SCALE;
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(l.x, l.y, 9, 3, 0, 0, 7); g.fill();
+  drawPixelSprite(g, img, centerX, l.y + 1, LAMP_SCALE, flip);
   if (dark > 0.25) {
-    g.fillStyle = '#fff3b0';
-    for (const h of lampHead(l, img, LAMP_SCALE, useDouble)) { g.beginPath(); g.arc(h.x, h.y + 4, 5, 0, 7); g.fill(); }
+    g.fillStyle = useDouble ? 'rgba(255,235,180,0.72)' : '#fff3b0';
+    const radius = useDouble ? 3.5 : 5;
+    for (const h of lampHead(l, img, LAMP_SCALE, useDouble)) { g.beginPath(); g.arc(h.x, h.y, radius, 0, 7); g.fill(); }
   }
   return true;
 }
@@ -730,7 +741,29 @@ function takeBay(kind) {
   if (!free.length) return null;
   free[0].taken = true; return free[0];
 }
+function activeVehicleRoutes() {
+  return (Array.isArray(MAP_EXTRAS.vehicleRoutes) ? MAP_EXTRAS.vehicleRoutes : [])
+    .filter(r => r && Array.isArray(r.points) && r.points.length >= 2)
+    .map(r => ({ ...r, points: r.points.map(p => ({ x: +p.x || 0, y: +p.y || 0 })) }));
+}
+function spawnRouteTraffic(route) {
+  const model = VehicleArt.CAR_MODELS[(Math.random() * VehicleArt.CAR_MODELS.length) | 0];
+  const v = makeVehicle('car', { model, highwayTraffic: true, state: 'out', routeTraffic: true });
+  const pts = route.points.slice();
+  if (route.loop && pts.length > 2) pts.push({ ...pts[0] });
+  const margin = v.L / 2 + 8;
+  const a = pts[0], b = pts[1], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+  const start = { x: a.x - dx / len * margin, y: a.y - dy / len * margin };
+  v.path = [start, ...pts];
+  v.pi = 1; v.x = start.x; v.y = start.y; v.ang = Math.atan2(b.y - a.y, b.x - a.x);
+  v.v = v.spec.cruise * 0.62; v.on = true; v.alpha = 0;
+}
 function spawnThroughTraffic(direction) {
+  const routes = activeVehicleRoutes();
+  if (routes.length) {
+    const route = routes[(Math.random() * routes.length) | 0];
+    return spawnRouteTraffic(route);
+  }
   const model = VehicleArt.CAR_MODELS[(Math.random() * VehicleArt.CAR_MODELS.length) | 0];
   const v = makeVehicle('car', { model, highwayTraffic: true, state: 'out' });
   const y = highwayLaneY(direction), margin = v.L / 2 + 24;

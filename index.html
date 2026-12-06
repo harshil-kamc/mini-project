@@ -386,6 +386,25 @@
   <script src="js/kenney_art.js"></script>
   <script src="js/art.js"></script>
   <script src="js/comic.js"></script>
+  <script>
+    window.addEventListener('keydown', (e) => {
+      const t = e.target;
+      const tag = t && t.tagName ? t.tagName.toLowerCase() : '';
+      if (tag === 'input' || tag === 'textarea' || (t && t.isContentEditable)) return;
+      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e') {
+        e.preventDefault();
+        window.open('editor.html', '_blank');
+      }
+    });
+    function __reloadMapFromEditor(){
+      try {
+        const s = localStorage.getItem('mvsr_custom_map_v2');
+        if (s && typeof applyMap === 'function') { applyMap(upgradeMap(JSON.parse(s))); if (typeof buildNavGrid==='function') buildNavGrid(); if (typeof buildTraffic==='function') buildTraffic(); if (typeof announce==='function') announce('Map updated from editor.'); }
+      } catch(e) {}
+    }
+    window.addEventListener('storage', (e) => { if (e.key === 'mvsr_custom_map_v2' || e.key === 'mvsr_custom_map_ping') __reloadMapFromEditor(); });
+    try { const bc = new BroadcastChannel('mvsr_map'); bc.onmessage = (ev) => { if (ev.data && ev.data.type === 'saved') __reloadMapFromEditor(); }; } catch(e) {}
+  </script>
   <script src="js/game.js"></script>
 </body>
 </html>

@@ -61,7 +61,9 @@
     <p class="muted">Drag things to move them, drag the white squares to resize. Every change saves automatically.</p>
     <div id="savestate" class="savestate">Checking saving…</div>
     <div class="row">
-      <button class="primary" id="b-play">▶ Save &amp; Play</button>
+      <button class="primary" id="b-save">Save map</button>
+      <button id="b-copy">Copy custom_map.js</button>
+      <button id="b-play">Save &amp; Play</button>
       <button id="b-undo" title="Ctrl+Z">↶ Undo</button>
       <button id="b-redo" title="Ctrl+Y">↷ Redo</button>
     </div>
@@ -75,6 +77,7 @@
       <button id="add-road-v">➕ Road ↕</button>
       <button id="add-path">➕ Paved plaza</button>
       <button id="add-median">➕ Green divider</button>
+      <button id="add-vehicle-route">Vehicle route (draw)</button>
       <button id="add-building">➕ Building</button>
       <button id="add-lamp">💡 Street light</button>
       <button id="add-tree">🌳 Tree</button>
@@ -144,7 +147,7 @@
       <li><kbd>Del</kbd> delete · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Esc</kbd> deselect.</li>
       <li><kbd>R</kbd> or <b>⟳ Rotate 90°</b> turns the selected item: buildings, roads, plazas, the ball court, parking, playground, garden, benches and NPC spots. The court lines, parking bays and cricket pitch turn with it.</li>
       <li>Street lights, trees, benches, trash cans and rocks can be dragged, added, duplicated and deleted. Rocks have working solid collision; select one to toggle it.</li>
-      <li>Place an image from your computer, then drag or resize it. You can turn collision on for placed images, and delete or duplicate them like other items. Select the main or back gate to resize its image.</li>
+      <li>Place an image from your computer, then drag or resize it. You can turn collision on for placed images, and delete or duplicate them like other items. Select the main gate to resize it; move the back gate anywhere on the map or resize it with either end handle.</li>
       <li>The green dividers in the middle of the roads are solid: no one can walk or drive over them. Select one to adjust its corner radius.</li>
       <li>Both parking lots have car bays; the larger lot behind the library also has reserved bus bays. Move or resize a Parking area to change its slots.</li>
       <li>The brown mark next to a building is its <b>entrance</b>. To change which way it faces, select the building and use the 🧭 buttons, or drag the round 🚪 handle to another side. Keep the space in front of it free.</li>

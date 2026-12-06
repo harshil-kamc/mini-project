@@ -222,12 +222,6 @@ function makeGround() {
   // Boundary wall, open at the main gate and the back gate
   const gi = gateInfo(GATE, WORLD_W, WORLD_H), bgi = backGateInfo(getBackGate(), WORLD_W, WORLD_H);
   {
-    const L = 90, a = bgi.gap[0] + 8, b = bgi.gap[1] - 8;   // asphalt through the back gate
-    const r = bgi.side === 'W' ? { x: 0, y: a, w: L, h: b - a } : bgi.side === 'E' ? { x: WORLD_W - L, y: a, w: L, h: b - a }
-      : bgi.side === 'N' ? { x: a, y: 0, w: b - a, h: L } : { x: a, y: WORLD_H - L, w: b - a, h: L };
-    g.fillStyle = '#3d4049'; g.fillRect(r.x, r.y, r.w, r.h);
-  }
-  {
     const ap = gi.horiz ? { x: gi.gap[0] + 10, y: gi.side === 'N' ? 0 : WORLD_H - 230, w: gi.gap[1] - gi.gap[0] - 20, h: 230 }
                         : { x: gi.side === 'W' ? 0 : WORLD_W - 230, y: gi.gap[0] + 10, w: 230, h: gi.gap[1] - gi.gap[0] - 20 };
     g.fillStyle = '#c9b89c'; g.fillRect(ap.x, ap.y, ap.w, ap.h);
@@ -432,10 +426,15 @@ function drawTree(g, tr) {
 function drawLamp(g, l, dark) {
   // Prefer the original Kenney prop streetlight; fall back to tile-sheet/vector.
   if (drawPixelLamp(g, l, dark) || drawTileLamp(g, l, dark)) return;
-  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(l.x + 3, l.y, 8, 3, 0, 0, 7); g.fill();
-  g.fillStyle = '#2b2d42'; g.fillRect(l.x - 2, l.y - 70, 4, 70);
-  g.fillStyle = dark > 0.25 ? '#fff3b0' : '#ccc'; g.beginPath(); g.arc(l.x, l.y - 72, 6, 0, 7); g.fill();
-  g.strokeStyle = '#2b2d42'; g.lineWidth = 2; g.stroke();
+  const double = !!l.double || l.side === 'T' || l.side === 'B';
+  const heads = double ? [-18, 18] : [l.side === 'R' ? -18 : 18];
+  const top = l.y - 72;
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(l.x, l.y, 8, 3, 0, 0, 7); g.fill();
+  g.strokeStyle = '#2b2d42'; g.lineWidth = 3; g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(l.x, top);
+  for (const offset of heads) { g.moveTo(l.x, top + 2); g.lineTo(l.x + offset, top); }
+  g.stroke();
+  g.fillStyle = dark > 0.25 ? '#fff3b0' : '#ccc';
+  for (const offset of heads) { g.beginPath(); g.arc(l.x + offset, top, 6, 0, 7); g.fill(); g.strokeStyle = '#2b2d42'; g.lineWidth = 2; g.stroke(); }
 }
 
 function drawFountain(g, t) {
