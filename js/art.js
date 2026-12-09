@@ -27,6 +27,25 @@ function roundRect(g, x, y, w, h, r) {
   g.closePath();
 }
 
+function drawBuildingNameBoard(g, b, roof) {
+  if (b.nameBoard === false) return;
+  const hasRoof = roof.w > 0 && roof.h > 0;
+  const x = hasRoof ? roof.x + roof.w / 2 : b.x + b.w / 2;
+  const y = hasRoof ? roof.y + roof.h / 2 : b.y + b.h / 2;
+  const degrees = Number(b.nameBoardRot);
+  const angle = ((Number.isFinite(degrees) ? degrees : 0) % 360 + 360) % 360;
+  g.save();
+  g.globalAlpha = 1;
+  g.translate(x, y);
+  g.rotate(angle * Math.PI / 180);
+  g.font = 'bold 17px "Comic Neue", "Trebuchet MS", sans-serif';
+  const tw = g.measureText(b.name).width + 24;
+  g.fillStyle = '#1d3557'; roundRect(g, -tw / 2, -13, tw, 26, 5); g.fill();
+  g.strokeStyle = '#f1faee'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = '#f1faee'; g.textAlign = 'center'; g.fillText(b.name, 0, 6);
+  g.restore();
+}
+
 const EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 
 // ── Static world decoration (generated once) ─────────────────
@@ -353,14 +372,8 @@ function drawBuilding(g, b, dark, t) {
       g.fillStyle = '#4a2c1a'; g.fillRect(px - 6, py - 10, 26, 7);   // little canopy
     }
   }
-  // Name board on the front wall
-  if (b.nameBoard === false) { g.restore(); return; }
-  g.font = 'bold 17px "Comic Neue", "Trebuchet MS", sans-serif';
-  const tw = g.measureText(b.name).width + 24, nx = W.x + W.w / 2, ny = face === 'N' ? W.y + W.h - 36 : W.y + 10;
-  g.fillStyle = '#1d3557'; roundRect(g, nx - tw / 2, ny, tw, 26, 5); g.fill();
-  g.strokeStyle = '#f1faee'; g.lineWidth = 2; g.stroke();
-  g.fillStyle = '#f1faee'; g.textAlign = 'center'; g.fillText(b.name, nx, ny + 19);
-  g.textAlign = 'left';
+  // Name board centered on the roof
+  drawBuildingNameBoard(g, b, R);
   g.restore();
 }
 

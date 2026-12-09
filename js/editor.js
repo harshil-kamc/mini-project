@@ -867,6 +867,8 @@ function renderPanel() {
   const itemKind = { rock: 'Rock', image: 'Image' }[sel.type];
   let h = `<div style="font-weight:bold;font-size:15px">${esc(label(sel))}<span class="tag">${kind || itemKind || 'Map item'}</span></div>`;
   if (sel.type === 'building') {
+    const storedBoardAngle = Number(o.nameBoardRot);
+    const boardAngle = Number.isFinite(storedBoardAngle) ? ((Math.round(storedBoardAngle / 90) % 4 + 4) % 4) * 90 : 0;
     h += `<div class="grid2" style="margin-top:6px">
       <div class="field full">Name<input type="text" data-k="name" value="${esc(o.name)}"></div>
       ${numField('x', 'Left (x)', o)}${numField('y', 'Top (y)', o)}${numField('w', 'Width', o)}${numField('h', 'Height', o)}
@@ -886,7 +888,9 @@ function renderPanel() {
     <p class="muted">Or drag the round 🚪 handle around the building.</p>
     <div class="field full" style="margin-top:10px">🖼️ Building pictures <span class="muted">(each one is stretched to fit its part)</span></div>
     <div class="pics">${['roof', 'front'].map(part => picSlot(o, part)).join('')}</div>
-    <label class="chk"><input type="checkbox" id="b-name" ${o.nameBoard === false ? '' : 'checked'}> Show the name board</label>`;
+    <label class="chk"><input type="checkbox" id="b-name" ${o.nameBoard === false ? '' : 'checked'}> Show the name board</label>
+    <div class="field full">Name board rotation: <b>${boardAngle}°</b></div>
+    <button id="b-name-rotate" ${o.nameBoard === false ? 'disabled' : ''}>⟳ Rotate name board 90° clockwise</button>`;
     if (CORE_IDS.includes(o.id)) h += '<p class="muted">Story building: it can be moved and changed, but not deleted.</p>';
   } else if (sel.type === 'point') {
     if (isGate(sel)) {
@@ -1009,6 +1013,15 @@ function renderPanel() {
     commit(`${o.name}: ${part} picture removed`);
   });
   const bn = $('#b-name'); if (bn) bn.onchange = () => { if (bn.checked) delete o.nameBoard; else o.nameBoard = false; commit(`${o.name}: name board ${bn.checked ? 'shown' : 'hidden'}`); };
+  const boardRotate = $('#b-name-rotate');
+  if (boardRotate) boardRotate.onclick = () => {
+    const degrees = Number(o.nameBoardRot);
+    const current = Number.isFinite(degrees) ? Math.round(degrees / 90) : 0;
+    const next = ((current + 1) % 4 + 4) % 4 * 90;
+    if (next) o.nameBoardRot = next;
+    else delete o.nameBoardRot;
+    commit(`${o.name}: name board rotated to ${next}°`);
+  };
   const rot = $('#s-rot'); if (rot) rot.onclick = rotateSel;
   const ts = $('#tree-s');
   if (ts) { ts.oninput = () => { o.s = +ts.value / 100; $('#treev').textContent = ts.value + '%'; draw(); }; ts.onchange = () => { o.s = +ts.value / 100; commit(`Resized ${label(sel)}`); }; }

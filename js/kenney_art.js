@@ -405,16 +405,8 @@ function drawTileBuilding(g, b, dark, t) {
     }
   }
   g.restore();
-  // name board (same as the drawn style)
-  if (b.nameBoard !== false) {
-    g.save(); g.globalAlpha = 1;
-    g.font = 'bold 17px "Comic Neue", "Trebuchet MS", sans-serif';
-    const tw = g.measureText(b.name).width + 24, nx = W.x + W.w / 2, ny = face === 'N' ? W.y + W.h - 36 : W.y + 8;
-    g.fillStyle = '#1d3557'; roundRect(g, nx - tw / 2, ny, tw, 26, 5); g.fill();
-    g.strokeStyle = '#f1faee'; g.lineWidth = 2; g.stroke();
-    g.fillStyle = '#f1faee'; g.textAlign = 'center'; g.fillText(b.name, nx, ny + 19); g.textAlign = 'left';
-    g.restore();
-  }
+  // name board (same as the drawn style), centered on the roof
+  drawBuildingNameBoard(g, b, R);
   return true;
 }
 
