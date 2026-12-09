@@ -7,15 +7,15 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="MVSR RPG">
+  <meta name="apple-mobile-web-app-title" content="Student Life RPG">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/jpeg" href="assets/favicon.jpeg">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
-  <title>MVSR College Life RPG</title>
+  <title>Student Life RPG</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:wght@400;700&family=Rajdhani:wght@500;600;700&family=Oxanium:wght@600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=loading-screen">
+  <link rel="stylesheet" href="css/style.css?v=student-life-rpg-downloads">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -208,25 +208,22 @@
     <div id="comic-hint">SPACE / CLICK ▶</div>
   </div>
 
-  <div id="loading-screen" class="loading-screen hidden" role="status" aria-live="polite" aria-hidden="true">
+  <div id="loading-screen" class="loading-screen hidden" aria-hidden="true">
     <div class="loading-shell">
-      <div class="loading-brand">
-        <div class="loading-mark">MVSR</div>
-        <div class="loading-sub">College Life RPG</div>
+      <div class="loading-art" aria-hidden="true">
+        <img src="assets/characters/portrait_player.png" alt="">
       </div>
-      <div class="loading-tip-box">
-        <div class="loading-tip-label">Campus Tip</div>
-        <p id="loading-tip">Explore the campus and talk to people to start your day.</p>
-      </div>
-      <div class="loading-progress">
+      <div class="loading-copy">
+        <p class="loading-tip"><b>Tip:</b> <span id="loading-tip">Explore campus and talk to people to start your day.</span></p>
         <div class="loading-meta">
-          <span id="loading-status">Loading campus assets...</span>
+          <span id="loading-status" aria-live="polite">LOADING WORLD</span>
           <span id="loading-percent">0%</span>
         </div>
-        <div class="loading-track" aria-hidden="true"><i id="loading-fill"></i></div>
+        <div class="loading-track" role="progressbar" aria-label="Loading game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <i id="loading-fill"></i>
+        </div>
       </div>
     </div>
-    <audio id="bgm" src="assets/audio/bg-music.mp3" loop preload="auto"></audio>
   </div>
 
   <!-- ═══════════ Overlays ═══════════ -->
@@ -338,7 +335,7 @@
   <div id="credits" class="overlay hidden">
     <div class="sheet">
       <header class="sheet-head"><svg class="gi"><use href="#i-credits"/></svg><h2>Credits</h2></header>
-      <p><b>MVSR College Life RPG</b> - a comic-style campus life RPG.</p>
+      <p><b>Student Life RPG</b> - a comic-style campus life RPG.</p>
       <p class="muted">brought to you by H&2S team</p>
       <p class="muted"><b>H&2S team:</b></p><p>Harshil Kamchetty</p><p>Byreddy Sachin</p><p>Buddi Sanjay</p>    <div class="panel-actions"><button class="btn ghost" data-close>Back</button></div>
     </div>
@@ -351,9 +348,14 @@
       <video id="intro-video" src="assets/intro/Intro.mp4" playsinline preload="auto"></video>
       <div class="intro-grain"></div>
       <div class="intro-ready" id="intro-ready">
-        <div class="intro-studio">MVSR</div>
-	<h2 class="intro-studio" style="font: 26px/0.85 var(--ui); letter-spacing: 0px;">Mostly Vacant Seats Recruitment</h2>
-        <p>College Life RPG</p>
+        <div class="intro-studio">Student Life RPG</div>
+	<h2 class="intro-subtitle">college campus simulation</h2>
+	<div class="platform-downloads" aria-label="Game downloads">
+	  <a class="platform-download" href="assets/downloads/app-release.apk" download="Student-Life-RPG.apk">Get this game for mobile</a>
+	  <button class="platform-download" type="button" disabled title="PC download link coming soon">Get this game for PC or laptop</button>
+	</div>
+	<p class="download-coming-soon">PC download coming soon.</p>
+	<p class="intro-browser-note">Click Play to play the game totally in your browser.</p>
         <button class="intro-play" id="intro-play"><svg class="gi"><use href="#i-play"/></svg><span>Play</span></button>
         <small>Best with sound on</small>
       </div>
@@ -365,7 +367,7 @@
     <canvas id="title-bg"></canvas>
     <div class="menu-shell">
       <section class="menu-brand">
-        <div class="logo">MVSR<span>College Life RPG</span></div>
+        <div class="logo">Student Life RPG</div>
         <p class="tagline">A unforgettable semester.</p>
 
         

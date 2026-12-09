@@ -1,7 +1,7 @@
 {
-  "name": "MVSR College Life RPG",
-  "short_name": "MVSR RPG",
-  "description": "A comic-style college life RPG set on the MVSR Engineering College campus.",
+  "name": "Student Life RPG",
+  "short_name": "Student Life RPG",
+  "description": "A comic-style campus life RPG set at MVSR Engineering College.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",

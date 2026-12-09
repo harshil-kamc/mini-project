@@ -1,6 +1,6 @@
 'use strict';
 // ─────────────────────────────────────────────────────────────
-//  MVSR College Life RPG — main game
+//  Student Life RPG — main game
 // ─────────────────────────────────────────────────────────────
 
 const $ = (s) => document.querySelector(s);
@@ -2225,7 +2225,7 @@ function finishIntro() {
     ready.classList.remove('hidden');
     ready.querySelector('small').textContent = 'Best with sound on';
     if (introReturn === 'pause' && S) openPause();
-    else { $('#title').classList.remove('hidden'); startTitleBg(); }
+    else if (!S) { $('#title').classList.remove('hidden'); startTitleBg(); }
   }, 560);
 }
 
@@ -2326,11 +2326,23 @@ function renderImages() {
     ...MAP_ASSET_CACHE.values(), ...Object.values(BIMG_CACHE),
   ])];
 }
-function waitForRenderAssets() {
-  const waits = renderImages().map(waitForImage);
-  if (typeof VehicleArt.whenReady === 'function') waits.push(VehicleArt.whenReady());
-  if (document.fonts) waits.push(document.fonts.ready);
+function waitForRenderAssets(onProgress = () => {}) {
+  const images = renderImages();
+  const waits = [];
+  const total = images.length + (typeof VehicleArt.whenReady === 'function' ? 1 : 0) + (document.fonts ? 1 : 0);
+  let loaded = 0;
+  const reportProgress = () => onProgress(++loaded / total);
+  images.forEach(img => waits.push(waitForImage(img).then(reportProgress)));
+  if (typeof VehicleArt.whenReady === 'function') waits.push(VehicleArt.whenReady().then(reportProgress));
+  if (document.fonts) waits.push(document.fonts.ready.then(reportProgress));
   return Promise.all(waits);
+}
+function setLoadingProgress(value, status) {
+  const percent = Math.max(0, Math.min(100, Math.round(value)));
+  $('#loading-fill').style.width = `${percent}%`;
+  $('#loading-percent').textContent = `${percent}%`;
+  $('.loading-track').setAttribute('aria-valuenow', String(percent));
+  if (status) $('#loading-status').textContent = status;
 }
 async function startWithLoading(state, isNew) {
   if (startPending) return;
@@ -2340,16 +2352,24 @@ async function startWithLoading(state, isNew) {
   screen.classList.remove('hidden', 'is-hiding');
   screen.setAttribute('aria-hidden', 'false');
   document.body.setAttribute('aria-busy', 'true');
-  $('#loading-status').textContent = 'Loading campus artwork...';
+  const tips = [
+    'Explore campus and talk to people to start your day.',
+    'Check your timetable to find your next class.',
+    'Keep your energy up by eating and drinking during the day.',
+    'Use the campus map to find buildings and activities.',
+  ];
+  $('#loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
+  setLoadingProgress(0, 'LOADING WORLD');
   await new Promise(resolve => requestAnimationFrame(resolve));
-  await waitForRenderAssets();
+  await waitForRenderAssets(progress => setLoadingProgress(5 + progress * 68, 'LOADING WORLD'));
   ground = makeGround();
   miniBase = makeMiniBase();
-  $('#loading-status').textContent = 'Setting up your first view...';
+  setLoadingProgress(76, 'PREPARING CAMPUS');
   start(state, isNew);
-  await waitForRenderAssets();
+  await waitForRenderAssets(progress => setLoadingProgress(76 + progress * 23, 'PREPARING CAMPUS'));
   await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   await new Promise(resolve => setTimeout(resolve, Math.max(0, 420 - (performance.now() - shownAt))));
+  setLoadingProgress(100, 'LOADING WORLD');
   screen.classList.add('is-hiding');
   setTimeout(() => {
     screen.classList.add('hidden');

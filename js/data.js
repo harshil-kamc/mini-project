@@ -1,6 +1,6 @@
 'use strict';
 // ─────────────────────────────────────────────────────────────
-//  MVSR College Life RPG — static game data
+//  Student Life RPG — static game data
 // ─────────────────────────────────────────────────────────────
 
 let WORLD_W = 1800, WORLD_H = 3700;   // `let` so a layout saved in the Map Editor can resize the world
