@@ -884,7 +884,7 @@ function enterBuilding(b) {
   const h = hour();
   switch (b.id) {
     case 'hostel2': return hostelMenu();
-    case 'hostel': return Comic.play([{ narr: `${bName('hostel')}. Your room is in ${bName('hostel2')}.` }]);
+    case 'hostel': return Comic.play([{ narr: `${bName('hostel')}. someone might spot you.Go to your ${bName('hostel2')}.` }]);
     case 'canteen': return canteenMenu();
     case 'library': return libraryMenu();
     case 'admin': return adminMenu();
